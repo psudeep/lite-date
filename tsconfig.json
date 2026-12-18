@@ -1,22 +1,24 @@
 {
-    "compilerOptions": {
-      "target": "ES5",
-      "removeComments": true,
-      "noImplicitAny": false,
-      "preserveConstEnums": true,
-      "sourceMap": true,
-      "declaration": true,
-      "module": "commonjs",
-      "outDir": "./lib",
-      "typeRoots": [
-        "./node_modules/@types"
-      ]
-    },
-    "filesGlob": [
-      "./modules/**/*.ts"
-    ],
-    "exclude": [
-      "node_modules",
-      "bower_components"
-    ]
-  }
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "removeComments": false,
+    "preserveConstEnums": true,
+    "rootDir": "./src",
+    "outDir": "./lib/esm"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "lib", "tests"]
+}

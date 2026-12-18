@@ -1,48 +1,73 @@
 {
   "name": "lite-date",
-  "version": "0.0.5",
-  "description": "date time formatting package",
-  "main": "lib/index.js",
+  "version": "1.0.0",
+  "description": "Fast, zero-dependency, lightweight date and time formatting library for Node.js (CJS & ESM) and TypeScript.",
+  "main": "./lib/cjs/index.js",
+  "module": "./lib/esm/index.js",
+  "types": "./lib/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./lib/esm/index.d.ts",
+        "default": "./lib/esm/index.js"
+      },
+      "require": {
+        "types": "./lib/cjs/index.d.ts",
+        "default": "./lib/cjs/index.js"
+      }
+    }
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "test": "node tests/test.js",
-    "build": "tsc",
-    "format": "prettier --write \"src/**/*.ts\" \"src/**/*.js\"",
-    "lint": "tslint -p tsconfig.json"
+    "clean": "node -e \"require('node:fs').rmSync('lib', { recursive: true, force: true })\"",
+    "build:cjs": "tsc -p tsconfig.cjs.json",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "build:meta": "node scripts/emit-package-types.mjs",
+    "build": "npm run clean && npm run build:cjs && npm run build:esm && npm run build:meta",
+    "typecheck": "tsc --noEmit",
+    "typecheck:exports": "tsc -p tsconfig.types-test.json",
+    "test": "npm run build && npm run typecheck:exports && node --test tests/**/*.test.mjs tests/**/*.test.cjs",
+    "lint": "eslint src tests scripts",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.{mjs,cjs,ts}\" \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.{mjs,cjs,ts}\" \"scripts/**/*.mjs\"",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test"
   },
-  "typescript": {
-    "definition": "index.d.ts"
-  },
-  "typings": "lib/index.d.ts",
   "keywords": [
     "date",
-    "light",
-    "date",
     "time",
-    "moment",
-    "seconds",
-    "year",
-    "month",
-    "date-time-format",
-    "moment",
-    "time-format",
+    "lightweight",
+    "date-format",
     "date-formatting",
     "format-date",
+    "date-time-format",
+    "time-format",
+    "timestamp",
+    "timezone",
+    "utc",
+    "moment-alternative",
+    "zero-dependency",
     "typescript",
     "nodejs",
-    "date-format"
+    "esm",
+    "commonjs"
   ],
   "author": "prashantsudeep",
   "license": "ISC",
   "devDependencies": {
-    "@types/node": "^18.15.11",
-    "merge2": "^1.3.0",
-    "prettier": "^2.0.5",
-    "tslint": "^6.1.2",
-    "tslint-config-prettier": "^1.18.0",
-    "typescript": "^5.0.4"
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^20.17.0",
+    "eslint": "^10.0.0",
+    "eslint-config-prettier": "^10.1.2",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.76.0"
   },
   "files": [
-    "lib/**/*"
+    "lib/**/*",
+    "README.md"
   ],
   "repository": {
     "type": "git",
@@ -51,8 +76,5 @@
   "bugs": {
     "url": "https://github.com/psudeep/lite-date/issues"
   },
-  "homepage": "https://github.com/psudeep/lite-date#readme",
-  "dependencies": {
-    "tsd": "^0.28.1"
-  }
+  "homepage": "https://github.com/psudeep/lite-date#readme"
 }

@@ -1,5 +1,6 @@
-import * as litedate from './date';
+import * as litedate from './date/index.js';
 
-export {
-    litedate,
-};
+export type LiteDateApi = typeof litedate;
+export { litedate };
+export * from './date/index.js';
+export default litedate;
