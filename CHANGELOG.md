@@ -2,6 +2,19 @@
 
 All notable changes to `lite-date` are documented here.
 
+## [1.1.0] - 2026-12-22
+
+### Added
+- **Epoch <-> Timestamp / Date conversions** (`src/date/epoch.ts`): `dateToEpoch`, `toEpochSeconds`, `toEpochMs`, `fromEpoch` (auto seconds/ms detection), and `epochToTimestamp`.
+- **Timezone conversions (IST, UTC, aliases & IANA)** (`src/date/timezone.ts`): `utcToIST`, `istToUTC`, `toIST`, `toUTC`, `convertTimeZone`, `parseInTimeZone`, `toISOStringWithOffset`, `getTimeZoneOffset`, `getTimeZoneOffsetMinutes`, `resolveTimeZone`, `isValidTimeZone`, and `TIMEZONE_ALIASES`.
+- **Week & business-day utilities** (`src/date/week.ts`): `isWeekday`, `isSameWeek`, `getWeekDates`, `getWeekRange`, `weekOfMonth`, `weeksInYear`, `addBusinessDays`, `subtractBusinessDays`, `diffBusinessDays`, `nextDayOfWeek`, and `previousDayOfWeek`.
+- **Time, duration & interval utilities** (`src/date/duration.ts`, `compare.ts`, `boundaries.ts`): `parseDuration`, `formatDuration`, `toMilliseconds`, `toSeconds`, `timeOfDay`, `setTime`, `isSameMonth`, `isSameYear`, `clampDate`, and `eachDayOfInterval`.
+
+### Changed
+- Updated `formatInTimeZone` to accept timezone aliases (`'IST'`, `'UTC'`, `'EST'`, `'PST'`, etc.) in addition to full IANA identifiers.
+- Fixed `diff(..., 'months')` end-of-month clamping consistency with `addMonths()` (e.g., `diff(addMonths('2026-01-31', 1), '2026-01-31', 'months') === 1`).
+- Updated `README.md` to showcase synchronous top-of-file TypeScript/ESM and CommonJS imports.
+
 ## [1.0.0] - 2026-12-18
 
 ### Fixed

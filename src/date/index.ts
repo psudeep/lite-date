@@ -1,7 +1,11 @@
 export * from './types.js';
 export * from './parse.js';
-export * from './format.js';
+export { formatDate, now, relativeTime, utc } from './format.js';
+export * from './timezone.js';
+export * from './epoch.js';
 export * from './arithmetic.js';
 export * from './compare.js';
 export * from './boundaries.js';
+export * from './week.js';
+export * from './duration.js';
 export * from './info.js';

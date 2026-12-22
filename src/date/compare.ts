@@ -1,4 +1,4 @@
-import { addDays, subtractDays } from './arithmetic.js';
+import { addDays, addMonths, subtractDays } from './arithmetic.js';
 import { parseDate } from './parse.js';
 import type { DateInput, DateUnit } from './types.js';
 
@@ -10,8 +10,7 @@ const MS_PER_WEEK = 604_800_000;
 
 function monthDiff(a: Date, b: Date): number {
   const wholeMonths = (a.getFullYear() - b.getFullYear()) * 12 + (a.getMonth() - b.getMonth());
-  const anchor = new Date(b.getTime());
-  anchor.setMonth(anchor.getMonth() + wholeMonths);
+  const anchor = addMonths(b, wholeMonths);
 
   if (wholeMonths > 0 && a.getTime() < anchor.getTime()) {
     return wholeMonths - 1;
@@ -80,6 +79,41 @@ export function isSameDay(dateA: DateInput, dateB: DateInput): boolean {
     a.getMonth() === b.getMonth() &&
     a.getDate() === b.getDate()
   );
+}
+
+/**
+ * Returns `true` if `dateA` and `dateB` fall in the same local calendar month and year.
+ */
+export function isSameMonth(dateA: DateInput, dateB: DateInput): boolean {
+  const a = parseDate(dateA);
+  const b = parseDate(dateB);
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+}
+
+/**
+ * Returns `true` if `dateA` and `dateB` fall in the same local calendar year.
+ */
+export function isSameYear(dateA: DateInput, dateB: DateInput): boolean {
+  return parseDate(dateA).getFullYear() === parseDate(dateB).getFullYear();
+}
+
+/**
+ * Clamps `date` within the inclusive range `[min, max]`, returning a fresh `Date`.
+ */
+export function clampDate(date: DateInput, min: DateInput, max: DateInput): Date {
+  const parsed = parseDate(date);
+  const minD = parseDate(min);
+  const maxD = parseDate(max);
+  if (minD.getTime() > maxD.getTime()) {
+    throw new RangeError('clampDate requires "min" to be less than or equal to "max".');
+  }
+  if (parsed.getTime() < minD.getTime()) {
+    return minD;
+  }
+  if (parsed.getTime() > maxD.getTime()) {
+    return maxD;
+  }
+  return parsed;
 }
 
 /**

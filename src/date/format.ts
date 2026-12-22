@@ -31,7 +31,7 @@ const SHORT_MONTHS: readonly string[] = [
   'Dec',
 ];
 
-const FULL_DAYS: readonly DayName[] = [
+export const FULL_DAYS: readonly DayName[] = [
   'Sunday',
   'Monday',
   'Tuesday',
@@ -45,7 +45,7 @@ const SHORT_DAYS: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri',
 
 const FORMAT_TOKEN_REGEX = /\[([^\]]+)\]|YYYY|YY|MMMM|MMM|MM|DD|dddd|ddd|HH|hh|mm|ss|SSS|A|a/g;
 
-interface DateParts {
+export interface FormatDateParts {
   readonly year: number;
   readonly month: number; // 1-12
   readonly day: number; // 1-31
@@ -56,19 +56,25 @@ interface DateParts {
   readonly milliseconds: number; // 0-999
 }
 
-function pad2(value: number): string {
+export function pad2(value: number): string {
   return String(value).padStart(2, '0');
 }
 
-function pad3(value: number): string {
+export function pad3(value: number): string {
   return String(value).padStart(3, '0');
 }
 
-function pad4(value: number): string {
+export function pad4(value: number): string {
   return String(value).padStart(4, '0');
 }
 
-function applyFormatTokens(parts: DateParts, format: string): string {
+export function assertFormatString(format: string): void {
+  if (typeof format !== 'string') {
+    throw new TypeError('Expected "format" to be a string.');
+  }
+}
+
+export function applyFormatTokens(parts: FormatDateParts, format: string): string {
   const hours12 = parts.hours % 12 === 0 ? 12 : parts.hours % 12;
   const isPm = parts.hours >= 12;
   const monthIdx = parts.month - 1;
@@ -97,12 +103,6 @@ function applyFormatTokens(parts: DateParts, format: string): string {
     }
     return tokens[match] ?? match;
   });
-}
-
-function assertFormatString(format: string): void {
-  if (typeof format !== 'string') {
-    throw new TypeError('Expected "format" to be a string.');
-  }
 }
 
 /**
@@ -139,56 +139,6 @@ export function formatDate(date: DateInput, format: string): string {
       minutes: parsed.getMinutes(),
       seconds: parsed.getSeconds(),
       milliseconds: parsed.getMilliseconds(),
-    },
-    format,
-  );
-}
-
-/**
- * Formats a date in a specific IANA time zone (e.g., `'UTC'`, `'America/New_York'`, `'Asia/Kolkata'`)
- * using Node's built-in `Intl.DateTimeFormat` with zero external timezone data.
- */
-export function formatInTimeZone(date: DateInput, timeZone: string, format: string): string {
-  assertFormatString(format);
-  if (typeof timeZone !== 'string' || timeZone.trim().length === 0) {
-    throw new TypeError('Expected "timeZone" to be a non-empty IANA time zone string.');
-  }
-
-  const parsed = parseDate(date);
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    fractionalSecondDigits: 3,
-    hourCycle: 'h23',
-  });
-
-  const resolvedParts: Record<string, string> = {};
-  for (const part of formatter.formatToParts(parsed)) {
-    if (part.type !== 'literal') {
-      resolvedParts[part.type] = part.value;
-    }
-  }
-
-  const rawHours = Number(resolvedParts.hour ?? '0');
-  const normalizedHours = rawHours === 24 ? 0 : rawHours;
-  const weekdayIndex = FULL_DAYS.indexOf((resolvedParts.weekday ?? 'Sunday') as DayName);
-
-  return applyFormatTokens(
-    {
-      year: Number(resolvedParts.year ?? '0'),
-      month: Number(resolvedParts.month ?? '1'),
-      day: Number(resolvedParts.day ?? '1'),
-      weekday: weekdayIndex >= 0 ? weekdayIndex : 0,
-      hours: normalizedHours,
-      minutes: Number(resolvedParts.minute ?? '0'),
-      seconds: Number(resolvedParts.second ?? '0'),
-      milliseconds: Number(resolvedParts.fractionalSecond ?? '0'),
     },
     format,
   );

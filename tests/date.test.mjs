@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import defaultLiteDate, {
   add,
+  addBusinessDays,
   addDays,
   addHours,
   addMinutes,
@@ -10,39 +11,64 @@ import defaultLiteDate, {
   addSeconds,
   addWeeks,
   addYears,
+  clampDate,
+  convertTimeZone,
+  dateToEpoch,
   day,
   dayOfYear,
   daysInMonth,
   diff,
+  diffBusinessDays,
+  eachDayOfInterval,
   endOfDay,
   endOfMonth,
   endOfWeek,
   endOfYear,
+  epochToTimestamp,
   formatDate,
+  formatDuration,
   formatInTimeZone,
+  fromEpoch,
+  getTimeZoneOffset,
+  getTimeZoneOffsetMinutes,
+  getWeekDates,
+  getWeekRange,
   isAfter,
   isBefore,
   isBetween,
   isLeapYear,
   isSameDay,
+  isSameMonth,
+  isSameWeek,
+  isSameYear,
   isToday,
   isTomorrow,
   isValidDate,
+  isValidTimeZone,
+  isWeekday,
   isWeekend,
   isYesterday,
+  istToUTC,
   litedate,
   maxDate,
   minDate,
   month,
+  nextDayOfWeek,
   now,
   parseDate,
+  parseDuration,
+  parseInTimeZone,
+  previousDayOfWeek,
   quarter,
   relativeTime,
+  resolveTimeZone,
+  setTime,
   startOfDay,
   startOfMonth,
   startOfWeek,
   startOfYear,
   subtract,
+  subtractBusinessDays,
   subtractDays,
   subtractHours,
   subtractMinutes,
@@ -50,12 +76,23 @@ import defaultLiteDate, {
   subtractSeconds,
   subtractWeeks,
   subtractYears,
+  timeOfDay,
   timestamp,
   timezone,
+  toEpochMs,
+  toEpochSeconds,
+  toISOStringWithOffset,
+  toIST,
+  toMilliseconds,
+  toSeconds,
+  toUTC,
   tzoffset,
   unix,
   utc,
+  utcToIST,
+  weekOfMonth,
   weekOfYear,
+  weeksInYear,
 } from 'lite-date';
 
 describe('lite-date (ESM)', () => {
@@ -69,11 +106,21 @@ describe('lite-date (ESM)', () => {
       assert.equal(defaultLiteDate.relativeTime, relativeTime);
       assert.equal(defaultLiteDate.startOfDay, startOfDay);
       assert.equal(defaultLiteDate.unix, unix);
+      assert.equal(defaultLiteDate.utcToIST, utcToIST);
+      assert.equal(defaultLiteDate.istToUTC, istToUTC);
+      assert.equal(defaultLiteDate.fromEpoch, fromEpoch);
+      assert.equal(defaultLiteDate.epochToTimestamp, epochToTimestamp);
+      assert.equal(defaultLiteDate.addBusinessDays, addBusinessDays);
+      assert.equal(defaultLiteDate.formatDuration, formatDuration);
+
+      // Ensure internal helpers are not leaked
+      assert.equal('pad2' in defaultLiteDate, false);
+      assert.equal('applyFormatTokens' in defaultLiteDate, false);
 
       const dynamicImport = await import('lite-date');
       assert.equal(dynamicImport.formatDate, formatDate);
-      assert.equal(dynamicImport.default.formatDate, formatDate);
-      assert.equal(dynamicImport.litedate.formatDate, formatDate);
+      assert.equal(dynamicImport.default.utcToIST, utcToIST);
+      assert.equal(dynamicImport.litedate.fromEpoch, fromEpoch);
     });
   });
 
@@ -157,12 +204,13 @@ describe('lite-date (ESM)', () => {
       assert.throws(() => formatDate(new Date(), 123), TypeError);
     });
 
-    it('formats dates in arbitrary IANA timezones via formatInTimeZone', () => {
+    it('formats dates in arbitrary IANA timezones and aliases via formatInTimeZone', () => {
       const instant = '2026-12-18T13:13:48.042Z';
       assert.equal(
         formatInTimeZone(instant, 'UTC', 'YYYY-MM-DD HH:mm:ss.SSS'),
         '2026-12-18 13:13:48.042',
       );
+      assert.equal(formatInTimeZone(instant, 'IST', 'YYYY-MM-DD HH:mm:ss'), '2026-12-18 18:43:48');
       assert.equal(
         formatInTimeZone(instant, 'Asia/Kolkata', 'YYYY-MM-DD HH:mm:ss'),
         '2026-12-18 18:43:48',
@@ -191,6 +239,104 @@ describe('lite-date (ESM)', () => {
       assert.equal(relativeTime(addMinutes(base, 5), base, 'en'), 'in 5 minutes');
       assert.equal(relativeTime(subtractDays(base, 1), base, 'en'), 'yesterday');
       assert.equal(relativeTime(addDays(base, 1), base, 'en'), 'tomorrow');
+    });
+  });
+
+  describe('timezone conversions (IST, UTC, IANA & aliases)', () => {
+    it('resolves and validates timezone aliases and IANA identifiers', () => {
+      assert.equal(resolveTimeZone('IST'), 'Asia/Kolkata');
+      assert.equal(resolveTimeZone('ist'), 'Asia/Kolkata');
+      assert.equal(resolveTimeZone('UTC'), 'UTC');
+      assert.equal(resolveTimeZone('GMT'), 'UTC');
+      assert.equal(resolveTimeZone('EST'), 'America/New_York');
+      assert.equal(resolveTimeZone('PST'), 'America/Los_Angeles');
+      assert.equal(resolveTimeZone('Asia/Tokyo'), 'Asia/Tokyo');
+
+      assert.equal(isValidTimeZone('IST'), true);
+      assert.equal(isValidTimeZone('America/New_York'), true);
+      assert.equal(isValidTimeZone('Mars/Olympus'), false);
+      assert.equal(isValidTimeZone(''), false);
+      assert.equal(isValidTimeZone(null), false);
+    });
+
+    it('computes DST-aware timezone offsets', () => {
+      assert.equal(getTimeZoneOffsetMinutes('IST', '2026-12-22T07:15:29Z'), 330);
+      assert.equal(getTimeZoneOffset('IST', '2026-12-22T07:15:29Z'), '+05:30');
+      assert.equal(getTimeZoneOffset('UTC', '2026-12-22T07:15:29Z'), '+00:00');
+      // New York winter EST (-05:00) vs summer EDT (-04:00)
+      assert.equal(getTimeZoneOffset('America/New_York', '2026-01-15T12:00:00Z'), '-05:00');
+      assert.equal(getTimeZoneOffset('America/New_York', '2026-07-15T12:00:00Z'), '-04:00');
+    });
+
+    it('parses wall-clock strings in a source timezone and converts between IST, UTC, and other zones', () => {
+      // IST wall-clock -> UTC Date
+      const fromIstWall = parseInTimeZone('2026-12-22 12:45:29', 'IST');
+      assert.equal(fromIstWall.toISOString(), '2026-12-22T07:15:29.000Z');
+
+      const fromDmyIst = parseInTimeZone('22/12/2026 12:45:29', 'IST');
+      assert.equal(fromDmyIst.toISOString(), '2026-12-22T07:15:29.000Z');
+
+      // IST <-> UTC helpers
+      assert.equal(istToUTC('2026-12-22 12:45:29'), '2026-12-22T07:15:29.000Z');
+      assert.equal(istToUTC('2026-12-22 12:45:29', 'YYYY-MM-DD HH:mm:ss'), '2026-12-22 07:15:29');
+      assert.equal(utcToIST('2026-12-22 07:15:29'), '2026-12-22T12:45:29.000+05:30');
+      assert.equal(utcToIST('2026-12-22T07:15:29Z', 'YYYY-MM-DD HH:mm:ss'), '2026-12-22 12:45:29');
+      assert.equal(toIST('2026-12-22T07:15:29Z'), '2026-12-22T12:45:29.000+05:30');
+      assert.equal(toUTC('2026-12-22T12:45:29+05:30'), '2026-12-22T07:15:29.000Z');
+      assert.equal(
+        toISOStringWithOffset('2026-12-22T07:15:29.123Z', 'IST'),
+        '2026-12-22T12:45:29.123+05:30',
+      );
+
+      // Cross-timezone conversion: New York EST -> IST
+      assert.equal(
+        convertTimeZone('2026-12-22 08:00:00', 'IST', {
+          fromTimeZone: 'EST',
+          format: 'YYYY-MM-DD HH:mm',
+        }),
+        '2026-12-22 18:30',
+      );
+
+      assert.throws(() => parseInTimeZone('31/02/2026 12:00:00', 'IST'), RangeError);
+      assert.throws(() => parseInTimeZone('2026-12-22 25:00:00', 'IST'), RangeError);
+      assert.throws(() => parseInTimeZone('', 'IST'), TypeError);
+    });
+  });
+
+  describe('epoch conversions', () => {
+    it('converts dates to epoch seconds and milliseconds', () => {
+      const iso = '2026-12-22T07:15:29.456Z';
+      const expectedMs = Date.UTC(2026, 11, 22, 7, 15, 29, 456);
+      const expectedSec = Math.floor(expectedMs / 1000);
+
+      assert.equal(dateToEpoch(iso), expectedSec);
+      assert.equal(dateToEpoch(iso, 'seconds'), expectedSec);
+      assert.equal(dateToEpoch(iso, 'milliseconds'), expectedMs);
+      assert.equal(toEpochSeconds(iso), expectedSec);
+      assert.equal(toEpochMs(iso), expectedMs);
+    });
+
+    it('converts epoch seconds and milliseconds (numeric, string, negative) to Date and timestamps', () => {
+      const sec = 1797923729;
+      const ms = 1797923729000;
+
+      assert.equal(fromEpoch(sec).toISOString(), '2026-12-22T07:15:29.000Z');
+      assert.equal(fromEpoch(String(sec)).toISOString(), '2026-12-22T07:15:29.000Z');
+      assert.equal(fromEpoch(ms).toISOString(), '2026-12-22T07:15:29.000Z');
+      assert.equal(fromEpoch(0).toISOString(), '1970-01-01T00:00:00.000Z');
+      assert.equal(fromEpoch(-86400, 'seconds').toISOString(), '1969-12-31T00:00:00.000Z');
+
+      assert.equal(epochToTimestamp(sec), '2026-12-22T07:15:29.000Z');
+      assert.equal(epochToTimestamp(sec, { timeZone: 'IST' }), '2026-12-22T12:45:29.000+05:30');
+      assert.equal(
+        epochToTimestamp(ms, { timeZone: 'IST', format: 'YYYY-MM-DD HH:mm:ss' }),
+        '2026-12-22 12:45:29',
+      );
+
+      assert.throws(() => fromEpoch(Number.NaN), RangeError);
+      assert.throws(() => fromEpoch('not-a-number'), RangeError);
+      assert.throws(() => fromEpoch(''), RangeError);
+      assert.throws(() => fromEpoch(null), TypeError);
     });
   });
 
@@ -235,21 +381,40 @@ describe('lite-date (ESM)', () => {
   });
 
   describe('comparisons & predicates', () => {
-    it('computes signed differences across all supported units', () => {
+    it('computes signed differences across all supported units including clamped month-ends', () => {
       assert.equal(diff('2026-01-10T12:00:00Z', '2026-01-10T10:00:00Z', 'hours'), 2);
       assert.equal(diff('2026-01-10T10:00:00Z', '2026-01-10T12:00:00Z', 'minutes'), -120);
       assert.equal(diff('2026-01-20', '2026-01-10', 'days'), 10);
       assert.equal(diff('2026-01-24', '2026-01-10', 'weeks'), 2);
       assert.equal(diff('2026-04-15', '2026-01-15', 'months'), 3);
       assert.equal(diff('2026-04-14', '2026-01-15', 'months'), 2);
+      assert.equal(diff(addMonths('2026-01-31', 1), '2026-01-31', 'months'), 1);
       assert.equal(diff('2028-06-01', '2026-06-01', 'years'), 2);
     });
 
-    it('evaluates isBefore, isAfter, isSameDay, isBetween, relative day checks, weekend, leap year, min/max', () => {
+    it('evaluates comparisons, same-month/year, clamping, relative days, weekend, leap year, min/max', () => {
       assert.equal(isBefore('2026-01-01', '2026-01-02'), true);
       assert.equal(isAfter('2026-01-02', '2026-01-01'), true);
       assert.equal(isSameDay(new Date(2026, 5, 10, 1, 0), new Date(2026, 5, 10, 23, 59)), true);
       assert.equal(isSameDay('2026-06-10', '2026-06-11'), false);
+      assert.equal(isSameMonth('2026-06-01', '2026-06-30'), true);
+      assert.equal(isSameMonth('2026-06-01', '2025-06-01'), false);
+      assert.equal(isSameYear('2026-01-01', '2026-12-31'), true);
+      assert.equal(isSameYear('2026-01-01', '2027-01-01'), false);
+
+      assert.equal(
+        formatDate(clampDate('2026-01-01', '2026-02-01', '2026-03-01'), 'YYYY-MM-DD'),
+        '2026-02-01',
+      );
+      assert.equal(
+        formatDate(clampDate('2026-04-01', '2026-02-01', '2026-03-01'), 'YYYY-MM-DD'),
+        '2026-03-01',
+      );
+      assert.equal(
+        formatDate(clampDate('2026-02-15', '2026-02-01', '2026-03-01'), 'YYYY-MM-DD'),
+        '2026-02-15',
+      );
+      assert.throws(() => clampDate('2026-02-15', '2026-03-01', '2026-02-01'), RangeError);
 
       assert.equal(isBetween('2026-06-10', '2026-06-01', '2026-06-20'), true);
       assert.equal(isBetween('2026-06-01', '2026-06-01', '2026-06-20', true), true);
@@ -260,9 +425,9 @@ describe('lite-date (ESM)', () => {
       assert.equal(isYesterday('2026-12-17', ref), true);
       assert.equal(isTomorrow('2026-12-19', ref), true);
 
-      assert.equal(isWeekend('2026-12-19'), true); // Saturday
-      assert.equal(isWeekend('2026-12-20'), true); // Sunday
-      assert.equal(isWeekend('2026-12-18'), false); // Friday
+      assert.equal(isWeekend('2026-12-19'), true);
+      assert.equal(isWeekend('2026-12-20'), true);
+      assert.equal(isWeekend('2026-12-18'), false);
 
       assert.equal(isLeapYear(2024), true);
       assert.equal(isLeapYear(2000), true);
@@ -282,9 +447,9 @@ describe('lite-date (ESM)', () => {
     });
   });
 
-  describe('calendar boundaries', () => {
-    it('computes start/end of day, week, month, and year', () => {
-      const sample = new Date(2026, 1, 18, 15, 22, 10, 500); // Wed, Feb 18, 2026
+  describe('calendar boundaries & intervals', () => {
+    it('computes start/end of day, week, month, year, and eachDayOfInterval', () => {
+      const sample = new Date(2026, 1, 18, 15, 22, 10, 500);
       assert.equal(
         formatDate(startOfDay(sample), 'YYYY-MM-DD HH:mm:ss.SSS'),
         '2026-02-18 00:00:00.000',
@@ -294,14 +459,11 @@ describe('lite-date (ESM)', () => {
         '2026-02-18 23:59:59.999',
       );
 
-      // Sunday-start week: Feb 15 -> Feb 21
       assert.equal(formatDate(startOfWeek(sample, 0), 'YYYY-MM-DD'), '2026-02-15');
       assert.equal(
         formatDate(endOfWeek(sample, 0), 'YYYY-MM-DD HH:mm:ss.SSS'),
         '2026-02-21 23:59:59.999',
       );
-
-      // Monday-start week: Feb 16 -> Feb 22
       assert.equal(formatDate(startOfWeek(sample, 1), 'YYYY-MM-DD'), '2026-02-16');
       assert.equal(formatDate(endOfWeek(sample, 1), 'YYYY-MM-DD'), '2026-02-22');
 
@@ -323,6 +485,88 @@ describe('lite-date (ESM)', () => {
         formatDate(endOfYear(sample), 'YYYY-MM-DD HH:mm:ss.SSS'),
         '2026-12-31 23:59:59.999',
       );
+
+      const days = eachDayOfInterval('2026-12-20', '2026-12-22');
+      assert.deepEqual(
+        days.map((d) => formatDate(d, 'YYYY-MM-DD')),
+        ['2026-12-20', '2026-12-21', '2026-12-22'],
+      );
+      assert.throws(() => eachDayOfInterval('2026-12-25', '2026-12-20'), RangeError);
+    });
+  });
+
+  describe('week & business-day utilities', () => {
+    it('evaluates weekdays, same week, week dates/range, weekOfMonth, weeksInYear, business days, and next/previous weekday', () => {
+      // 2026-12-22 is Tuesday
+      assert.equal(isWeekday('2026-12-22'), true);
+      assert.equal(isWeekday('2026-12-20'), false);
+
+      assert.equal(isSameWeek('2026-12-21', '2026-12-25', 1), true);
+      assert.equal(isSameWeek('2026-12-20', '2026-12-21', 1), false);
+      assert.equal(isSameWeek('2026-12-20', '2026-12-21', 0), true);
+
+      const weekDates = getWeekDates('2026-12-22', 1);
+      assert.equal(weekDates.length, 7);
+      assert.equal(formatDate(weekDates[0], 'YYYY-MM-DD'), '2026-12-21');
+      assert.equal(formatDate(weekDates[6], 'YYYY-MM-DD'), '2026-12-27');
+
+      const range = getWeekRange('2026-12-22', 1);
+      assert.equal(formatDate(range.start, 'YYYY-MM-DD'), '2026-12-21');
+      assert.equal(formatDate(range.end, 'YYYY-MM-DD HH:mm:ss.SSS'), '2026-12-27 23:59:59.999');
+
+      assert.equal(weekOfMonth('2026-12-01', 0), 1);
+      assert.equal(weekOfMonth('2026-12-22', 0), 4);
+
+      assert.equal(weeksInYear(2026), 53); // 2026 starts on Thursday -> 53 ISO weeks
+      assert.equal(weeksInYear(2025), 52);
+
+      // Friday 2026-12-18 + 1 business day -> Monday 2026-12-21
+      assert.equal(formatDate(addBusinessDays('2026-12-18', 1), 'YYYY-MM-DD'), '2026-12-21');
+      assert.equal(formatDate(subtractBusinessDays('2026-12-21', 1), 'YYYY-MM-DD'), '2026-12-18');
+      assert.equal(diffBusinessDays('2026-12-21', '2026-12-18'), 1);
+      assert.equal(diffBusinessDays('2026-12-25', '2026-12-21'), 4);
+      assert.equal(diffBusinessDays('2026-12-21', '2026-12-25'), -4);
+
+      // From Tuesday 2026-12-22: next Tuesday is 2026-12-29; next Friday is 2026-12-25; previous Friday is 2026-12-18
+      assert.equal(formatDate(nextDayOfWeek('2026-12-22', 2), 'YYYY-MM-DD'), '2026-12-29');
+      assert.equal(formatDate(nextDayOfWeek('2026-12-22', 5), 'YYYY-MM-DD'), '2026-12-25');
+      assert.equal(formatDate(previousDayOfWeek('2026-12-22', 5), 'YYYY-MM-DD'), '2026-12-18');
+    });
+  });
+
+  describe('duration & time utilities', () => {
+    it('parses, formats, and converts durations', () => {
+      const ms = toMilliseconds({ days: 1, hours: 2, minutes: 3, seconds: 4 });
+      assert.equal(ms, 93_784_000);
+      assert.equal(toSeconds({ days: 7 }), 604_800);
+
+      assert.deepEqual(parseDuration(ms + 500), {
+        days: 1,
+        hours: 2,
+        minutes: 3,
+        seconds: 4,
+        milliseconds: 500,
+      });
+
+      assert.equal(formatDuration(ms), '1d 2h 3m 4s');
+      assert.equal(formatDuration(ms, { style: 'long' }), '1 day, 2 hours, 3 minutes, 4 seconds');
+      assert.equal(formatDuration(ms, { style: 'clock' }), '26:03:04');
+      assert.equal(formatDuration(0), '0s');
+      assert.equal(formatDuration(250), '250ms');
+      assert.equal(formatDuration(-3_661_000, { style: 'clock' }), '-01:01:01');
+    });
+
+    it('formats timeOfDay and updates time immutably via setTime', () => {
+      const sample = new Date(2026, 11, 22, 18, 5, 9, 123);
+      assert.equal(timeOfDay(sample), '18:05:09');
+      assert.equal(timeOfDay(sample, { includeSeconds: false }), '18:05');
+      assert.equal(timeOfDay(sample, { hour12: true }), '06:05 PM');
+      assert.equal(timeOfDay(sample, { hour12: true, includeSeconds: true }), '06:05:09 PM');
+
+      const updated = setTime(sample, { hours: 9, minutes: 30, seconds: 0, milliseconds: 0 });
+      assert.equal(formatDate(updated, 'YYYY-MM-DD HH:mm:ss.SSS'), '2026-12-22 09:30:00.000');
+      assert.equal(sample.getHours(), 18); // immutable
+      assert.throws(() => setTime(sample, { hours: 25 }), RangeError);
     });
   });
 

@@ -73,3 +73,23 @@ export function endOfYear(date: DateInput = new Date()): Date {
   const parsed = parseDate(date);
   return new Date(parsed.getFullYear(), 11, 31, 23, 59, 59, 999);
 }
+
+/**
+ * Returns an array of calendar `Date` instances (`00:00:00.000` local time)
+ * for every day from `start` through `end` inclusive.
+ */
+export function eachDayOfInterval(start: DateInput, end: DateInput): Date[] {
+  const startDate = startOfDay(start);
+  const endDate = startOfDay(end);
+  if (startDate.getTime() > endDate.getTime()) {
+    throw new RangeError('eachDayOfInterval requires "start" to be on or before "end".');
+  }
+
+  const days: Date[] = [];
+  const cursor = new Date(startDate.getTime());
+  while (cursor.getTime() <= endDate.getTime()) {
+    days.push(new Date(cursor.getTime()));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return days;
+}

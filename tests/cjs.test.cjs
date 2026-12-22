@@ -19,10 +19,34 @@ describe('lite-date (CommonJS)', () => {
     );
   });
 
-  it('supports direct destructuring and default export in CommonJS', () => {
-    const { formatDate, formatInTimeZone, addMonths, diff, startOfMonth, unix, day, utc } = pkg;
+  it('supports direct destructuring, default export, and v1.1.0 epoch/timezone/week/duration helpers', () => {
+    const {
+      formatDate,
+      formatInTimeZone,
+      utcToIST,
+      istToUTC,
+      dateToEpoch,
+      epochToTimestamp,
+      addBusinessDays,
+      formatDuration,
+      addMonths,
+      diff,
+      startOfMonth,
+      unix,
+      day,
+      utc,
+    } = pkg;
     assert.equal(formatDate('2026-12-18', 'DD/MM/YYYY'), '18/12/2026');
-    assert.equal(formatInTimeZone('2026-12-18T13:13:48Z', 'UTC', 'HH:mm'), '13:13');
+    assert.equal(formatInTimeZone('2026-12-18T13:13:48Z', 'IST', 'HH:mm'), '18:43');
+    assert.equal(utcToIST('2026-12-22 07:15:29'), '2026-12-22T12:45:29.000+05:30');
+    assert.equal(istToUTC('2026-12-22 12:45:29'), '2026-12-22T07:15:29.000Z');
+    assert.equal(dateToEpoch('2026-12-22T07:15:29Z'), 1797923729);
+    assert.equal(
+      epochToTimestamp(1797923729, { timeZone: 'IST', format: 'YYYY-MM-DD HH:mm:ss' }),
+      '2026-12-22 12:45:29',
+    );
+    assert.equal(formatDate(addBusinessDays('2026-12-18', 1), 'YYYY-MM-DD'), '2026-12-21');
+    assert.equal(formatDuration(93_784_000), '1d 2h 3m 4s');
     assert.equal(formatDate(addMonths('2026-01-31', 1), 'YYYY-MM-DD'), '2026-02-28');
     assert.equal(diff('2026-12-20', '2026-12-18', 'days'), 2);
     assert.equal(formatDate(startOfMonth('2026-12-18'), 'YYYY-MM-DD'), '2026-12-01');

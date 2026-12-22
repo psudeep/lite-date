@@ -21,6 +21,7 @@ Originally built against Node.js `v16.13.1`, TypeScript ES5 target, and deprecat
 - Fixed runtime bugs where string inputs documented in `README.md` (`'20/02/2023'`, `'2023-02-20'`) threw `TypeError` in `formatDate`, `addDays`, and `subtractDays`.
 - Fixed single-occurrence token replacement in `formatDate` and timezone-shift issues when parsing date-only `YYYY-MM-DD` strings.
 - Added comprehensive ESM & CJS test suites using Node's built-in `node:test` runner and a GitHub Actions CI matrix across Node `20.x`, `22.x`, `24.x`, and `lts/*`.
+- Expanded in `v1.1.0` with zero-dependency epoch conversions (`src/date/epoch.ts`), IST/UTC/IANA timezone conversions (`src/date/timezone.ts`), week & business-day helpers (`src/date/week.ts`), and duration/time utilities (`src/date/duration.ts`).
 
 ## Build Architecture
 

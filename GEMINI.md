@@ -26,13 +26,17 @@ lite-date/
 ├── src/
 │   ├── index.ts                # Public entrypoint (default export, `litedate` namespace, top-level named exports, types)
 │   └── date/
-│       ├── index.ts            # Barrel re-export for all date modules
-│       ├── types.ts            # Shared types (`DateInput`, `DayName`, `DateUnit`, `WeekStartDay`, `Quarter`)
+│       ├── index.ts            # Barrel re-export for all public date modules
+│       ├── types.ts            # Shared types (`DateInput`, `DayName`, `DateUnit`, `WeekStartDay`, `Quarter`, `EpochUnit`, `DurationParts`, etc.)
 │       ├── parse.ts            # `parseDate`, `isValidDate`
-│       ├── format.ts           # `formatDate`, `formatInTimeZone`, `now`, `utc`, `relativeTime`
+│       ├── format.ts           # `formatDate`, `now`, `utc`, `relativeTime`
+│       ├── timezone.ts         # `utcToIST`, `istToUTC`, `toIST`, `toUTC`, `convertTimeZone`, `parseInTimeZone`, `formatInTimeZone`, `toISOStringWithOffset`, `getTimeZoneOffset*`, `resolveTimeZone`, `isValidTimeZone`
+│       ├── epoch.ts            # `dateToEpoch`, `toEpochSeconds`, `toEpochMs`, `fromEpoch`, `epochToTimestamp`
 │       ├── arithmetic.ts       # `add`, `subtract`, `add/subtractSeconds..Years`
-│       ├── compare.ts          # `diff`, `isBefore`, `isAfter`, `isSameDay`, `isBetween`, `isToday..Tomorrow`, `isWeekend`, `isLeapYear`, `minDate`, `maxDate`
-│       ├── boundaries.ts       # `startOf/endOfDay`, `Week`, `Month`, `Year`
+│       ├── compare.ts          # `diff`, `isBefore`, `isAfter`, `isSameDay/Month/Year`, `isBetween`, `clampDate`, `isToday..Tomorrow`, `isWeekend`, `isLeapYear`, `minDate`, `maxDate`
+│       ├── boundaries.ts       # `startOf/endOfDay`, `Week`, `Month`, `Year`, `eachDayOfInterval`
+│       ├── week.ts             # `isWeekday`, `isSameWeek`, `getWeekDates`, `getWeekRange`, `weekOfMonth`, `weeksInYear`, `add/subtract/diffBusinessDays`, `next/previousDayOfWeek`
+│       ├── duration.ts         # `parseDuration`, `formatDuration`, `toMilliseconds`, `toSeconds`, `timeOfDay`, `setTime`
 │       └── info.ts             # `timestamp`, `unix`, `day`, `month`, `timezone`, `tzoffset`, `daysInMonth`, `quarter`, `dayOfYear`, `weekOfYear`
 ├── tests/
 │   ├── date.test.mjs           # ESM test suite using built-in `node:test`
