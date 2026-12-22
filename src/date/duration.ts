@@ -1,4 +1,5 @@
 import { pad2 } from './format.js';
+import { getLocaleDictionary } from './locale-cache.js';
 import { parseDate } from './parse.js';
 import type {
   DateInput,
@@ -33,6 +34,41 @@ function assertTimeComponent(
   return value;
 }
 
+function formatLocalizedDuration(
+  parts: DurationParts,
+  sign: string,
+  style: 'short' | 'long',
+  locale: string,
+): string {
+  const dict = getLocaleDictionary(locale);
+  const unitDisplay = style === 'long' ? 'long' : 'narrow';
+
+  const formatUnit = (
+    value: number,
+    unit: 'day' | 'hour' | 'minute' | 'second' | 'millisecond',
+  ): string =>
+    new Intl.NumberFormat(dict.locale, { style: 'unit', unit, unitDisplay }).format(value);
+
+  const segments: string[] = [];
+  if (parts.days > 0) segments.push(formatUnit(parts.days, 'day'));
+  if (parts.hours > 0) segments.push(formatUnit(parts.hours, 'hour'));
+  if (parts.minutes > 0) segments.push(formatUnit(parts.minutes, 'minute'));
+  if (parts.seconds > 0) segments.push(formatUnit(parts.seconds, 'second'));
+
+  if (segments.length === 0) {
+    return parts.milliseconds > 0
+      ? `${sign}${formatUnit(parts.milliseconds, 'millisecond')}`
+      : formatUnit(0, 'second');
+  }
+
+  if (style === 'long') {
+    const listFormatter = new Intl.ListFormat(dict.locale, { style: 'long', type: 'unit' });
+    return `${sign}${listFormatter.format(segments)}`;
+  }
+
+  return `${sign}${segments.join(' ')}`;
+}
+
 /**
  * Breaks a duration in milliseconds into `{ days, hours, minutes, seconds, milliseconds }`.
  * Handles negative durations by using the absolute magnitude.
@@ -58,6 +94,8 @@ export function parseDuration(ms: number): DurationParts {
  * - `'short'` (default): `'1d 2h 3m 4s'`
  * - `'long'`: `'1 day, 2 hours, 3 minutes, 4 seconds'`
  * - `'clock'`: `'26:03:04'` (`HH:mm:ss` with total hours)
+ *
+ * Pass `options.locale` (e.g., `'hi-IN'`, `'fr-FR'`, `'ja-JP'`) for native `Intl` localized units.
  */
 export function formatDuration(ms: number, options: FormatDurationOptions = {}): string {
   assertFiniteMs(ms, 'ms');
@@ -68,6 +106,10 @@ export function formatDuration(ms: number, options: FormatDurationOptions = {}):
   if (style === 'clock') {
     const totalHours = parts.days * 24 + parts.hours;
     return `${sign}${pad2(totalHours)}:${pad2(parts.minutes)}:${pad2(parts.seconds)}`;
+  }
+
+  if (options.locale !== undefined && (style === 'short' || style === 'long')) {
+    return formatLocalizedDuration(parts, sign, style, options.locale);
   }
 
   if (style === 'short') {
@@ -136,6 +178,7 @@ export function toSeconds(parts: Partial<DurationParts>): number {
 
 /**
  * Returns the formatted local clock time for `date` (e.g., `'12:45:29'` or `'12:45 PM'`).
+ * Pass `options.locale` in 12-hour mode for localized meridiem labels.
  */
 export function timeOfDay(date: DateInput = new Date(), options: TimeOfDayOptions = {}): string {
   const parsed = parseDate(date);
@@ -148,7 +191,13 @@ export function timeOfDay(date: DateInput = new Date(), options: TimeOfDayOption
 
   if (hour12) {
     const h12 = pad2(rawHours % 12 === 0 ? 12 : rawHours % 12);
-    const meridiem = rawHours >= 12 ? 'PM' : 'AM';
+    let meridiem: string;
+    if (options.locale !== undefined) {
+      const dict = getLocaleDictionary(options.locale);
+      meridiem = rawHours >= 12 ? dict.meridiem.pm : dict.meridiem.am;
+    } else {
+      meridiem = rawHours >= 12 ? 'PM' : 'AM';
+    }
     return includeSeconds
       ? `${h12}:${minutes}:${seconds} ${meridiem}`
       : `${h12}:${minutes} ${meridiem}`;

@@ -1,3 +1,4 @@
+import { getLocaleDictionary } from './locale-cache.js';
 import { parseDate } from './parse.js';
 import type { DateInput, DayName, Quarter } from './types.js';
 
@@ -55,10 +56,22 @@ export function timezone(): string {
 }
 
 /**
- * Returns the full English weekday name (e.g., `"Friday"`) for the current time or given {@link DateInput}.
+ * Returns the full weekday name for the current time or given {@link DateInput}.
+ * Defaults to English {@link DayName} (`"Sunday"`–`"Saturday"`); pass a BCP 47 `locale`
+ * (e.g., `'hi-IN'`, `'fr-FR'`, `'es'`) for localized weekday names.
  */
-export function day(date?: DateInput): DayName {
+export function day(date?: DateInput): DayName;
+export function day(date: DateInput | undefined, locale: string): string;
+export function day(date?: DateInput, locale?: string): string {
   const parsed = date === undefined ? new Date() : parseDate(date);
+  if (locale !== undefined) {
+    const dict = getLocaleDictionary(locale);
+    const localized = dict.weekdays.wide[parsed.getDay()];
+    if (localized === undefined) {
+      throw new RangeError('Unable to resolve day of week for the provided date.');
+    }
+    return localized;
+  }
   const dayName = DAYS_OF_WEEK[parsed.getDay()];
   if (dayName === undefined) {
     throw new RangeError('Unable to resolve day of week for the provided date.');

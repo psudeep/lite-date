@@ -9,11 +9,13 @@
 
 ## Features
 
-- **Zero Runtime Dependencies** — minimal install footprint with zero transitive dependencies and zero supply-chain bloat.
+- **Zero Runtime Dependencies** — minimal install footprint with zero transitive dependencies, zero hand-maintained locale JSON bundles, and standard Web APIs (`Intl`, `Date`) compatible with Node.js 20+, Bun, Deno, Cloudflare Workers, and modern browsers.
 - **Node.js 20, 22, 24 & LTS Support** — tested in CI across Node.js `20.x`, `22.x`, `24.x`, and `lts/*` (`engines.node: ">=20.0.0"`).
-- **First-Class TypeScript + Dual CJS & ESM** — supports top-of-file default imports (`import litedate from 'lite-date'`), namespace imports (`import * as litedate from 'lite-date'`), tree-shakeable named imports, legacy `litedate` namespace, and CommonJS `require()`.
-- **Safe & Flexible Parsing** — accepts `Date` objects, Unix ms timestamps, `DD/MM/YYYY`, `YYYY-MM-DD` (local calendar date without UTC shift), and ISO 8601 strings; rejects invalid calendar rollovers (e.g., `31/02/2023`).
+- **First-Class Strict TypeScript + Dual CJS & ESM** — `strict: true`, `exactOptionalPropertyTypes: true`, top-of-file default imports (`import litedate from 'lite-date'`), namespace imports, tree-shakeable named imports, legacy `litedate` namespace, and CommonJS `require()`.
+- **Locale-Safe Round-Trip (`formatDate` <-> `parseDate`)** — lazily caches native `Intl.DateTimeFormat().formatToParts()` & `Intl.NumberFormat()` dictionaries (months, weekdays, AM/PM, 24h `dayPeriod` noon/midnight, localized digits) with Unicode NFC + `.toLocaleLowerCase(locale)` matching (tested across 15 locales including Turkish `tr`, Gujarati `gu`, Hindi `hi`, Odia `or`, Arabic `ar-SA`, Hebrew `he`, and Central Kurdish `ckb`).
+- **Strict Validation with Typed `DateParseError`** — rejects invalid timezone offsets (`+24:00`, `+99:00`, `+05:60`), invalid ISO week `53` (e.g., `2025-W53`), invalid IANA time zones, and calendar rollovers (`2026-02-29`, `2026-02-30`).
 - **Complete Everyday Toolkit**:
+  - **Strict Parsing & Locale Helpers**: `parseDate(input, pattern?, options?)`, `safeParseDate`, `parseISOStrict`, `DateParseError`, `assertValidTimeZone`, `assertValidOffset`, `assertValidISOWeek`, `getISOWeeksInYear`, `assertNoCalendarRollover`, `formatLocaleDate`, `getMonthNames`, `getWeekdayNames`, `getLocaleWeekStart`, `isValidLocale`.
   - **Epoch <-> Timestamp / Date**: `dateToEpoch`, `toEpochSeconds`, `toEpochMs`, `fromEpoch` (auto-detects seconds vs ms), `epochToTimestamp`.
   - **Timezone Conversions (IST, UTC, EST, PST, IANA & Vice Versa)**: `utcToIST`, `istToUTC`, `toIST`, `toUTC`, `convertTimeZone`, `parseInTimeZone`, `formatInTimeZone`, `toISOStringWithOffset`, `getTimeZoneOffset`, `getTimeZoneOffsetMinutes`, `resolveTimeZone`, `isValidTimeZone`.
   - **Formatting & Relative Time**: `formatDate` (with `[escaped]` literals), `relativeTime`, `now`, `utc`.
@@ -63,6 +65,16 @@ litedate.epochToTimestamp(1797923729, { timeZone: 'IST', format: 'YYYY-MM-DD HH:
 // Weeks, business days & durations
 litedate.addBusinessDays('2026-12-18', 1); // Date -> 2026-12-21 (skips Sat/Sun)
 litedate.formatDuration(93_784_000); // '1d 2h 3m 4s'
+
+// Locale-safe round-trip formatting & parsing (zero locale JSON files)
+const hiFormatted = litedate.formatDate(new Date(2026, 11, 23, 12, 0), 'EEEE, MMMM dd, yyyy hh:mm bbbb', {
+  locale: 'hi',
+});
+litedate.parseDate(hiFormatted, 'EEEE, MMMM dd, yyyy hh:mm bbbb', { locale: 'hi' }); // exact Date round-trip
+
+// Strict ISO & non-throwing safe parsing
+litedate.parseISOStrict('2026-12-22T12:45:29+05:30'); // valid Date
+litedate.safeParseDate('2025-W53 Monday', 'yyyy-[W]W EEEE'); // { ok: false, error: DateParseError('INVALID_ISO_WEEK') }
 ```
 
 ### TypeScript / ES Modules (Named Tree-Shakeable Imports)
@@ -117,6 +129,22 @@ epochToTimestamp(1797923729, { timeZone: 'IST', format: 'YYYY-MM-DD HH:mm:ss' })
 litedate.litedate.now();
 ```
 
+### Strict Validation Guarantees vs. Existing Libraries
+
+| Edge Case | Native `new Date()` | `moment` / `date-fns` | `lite-date` v1.2.0 |
+| :--- | :--- | :--- | :--- |
+| Calendar rollover (`2026-02-29`, `2026-02-30`) | Silently rolls to March | Often lax or inconsistent | Throws `DateParseError` (`INVALID_CALENDAR_DATE`) |
+| Invalid UTC offset (`+24:00`, `+99:00`, `+05:60`) | Varies / NaN | Often silently accepted | Throws `DateParseError` (`INVALID_OFFSET`) |
+| ISO week `53` in 52-week year (`2025-W53`) | Not supported | Silently rolls into next year | Throws `DateParseError` (`INVALID_ISO_WEEK`) |
+| Invalid IANA time zone (`Mars/Olympus`) | Throws generic `RangeError` | Requires plugin / tzdata | Throws `DateParseError` (`INVALID_TIMEZONE`) |
+| Non-English round-trip (`tr`, `gu`, `hi`, `or`, `ar-SA`, `ckb`, `es`, `he`, `vi`) | Not supported | Hand-maintained locale JSONs (hundreds of kB, frequent round-trip bugs) | Zero-byte `Intl` cache, NFC + `.toLocaleLowerCase(locale)`, local digits, verified across 15 locales |
+
+### Supported Locales
+
+`lite-date` uses the runtime's native `Intl.DateTimeFormat().formatToParts()`, `Intl.NumberFormat()`, and `Intl.ListFormat()` APIs — supporting **every BCP 47 locale shipped by Node.js 20+, Bun, Deno, Cloudflare Workers, and modern browsers** with zero bundled locale files. The automated round-trip test matrix continuously verifies:
+
+`en-US`, `en-NL`, `gu` (Gujarati), `hi` (Hindi), `or` (Odia), `tr` (Turkish), `zh-CN`, `es` (Spanish), `pt-BR`, `fr-CA`, `ar-SA`, `he` (Hebrew), `bg` (Bulgarian), `vi` (Vietnamese), and `ckb` (Central Kurdish).
+
 ---
 
 ## API Reference
@@ -152,28 +180,42 @@ Built-in shorthand aliases: `UTC`, `GMT`, `IST` (`Asia/Kolkata`), `EST`/`EDT` (`
 | `resolveTimeZone` | `resolveTimeZone(timeZone: string): string` | Resolves an alias or validates an IANA timezone name. |
 | `isValidTimeZone` | `isValidTimeZone(timeZone: unknown): timeZone is string` | Non-throwing check for valid timezone aliases or IANA names. |
 
-### Parsing & Formatting
+### Parsing, Strict Validation & Locale Utilities
 
 | Function | Signature | Description |
 | :--- | :--- | :--- |
-| `parseDate` | `parseDate(input: DateInput): Date` | Parses a `Date`, Unix ms timestamp, `DD/MM/YYYY`, `YYYY-MM-DD`, or ISO string into a fresh, validated `Date`. |
+| `parseDate` | `parseDate(input: DateInput): Date` / `parseDate(input: string, pattern: string, options?: ParseDateOptions): Date` | Parses standard dates or strictly round-trips locale-formatted pattern strings (longest-match, NFC + `.toLocaleLowerCase(locale)`, localized digits). |
+| `safeParseDate` | `safeParseDate(input, pattern?, options?): SafeParseResult` | Non-throwing parser returning `{ ok: true, date }` or `{ ok: false, error: DateParseError }`. |
+| `parseISOStrict` | `parseISOStrict(input: string): Date` | Strictly parses ISO 8601 dates/datetimes; rejects rollovers and invalid offsets (`+24:00`, `+99:00`, `+05:60`). |
 | `isValidDate` | `isValidDate(input: unknown): input is DateInput` | Returns `true` if `input` parses to a valid calendar date; never throws. |
-| `formatDate` | `formatDate(date: DateInput, format: string): string` | Formats a date in local time using template tokens. |
+| `DateParseError` | `class DateParseError extends RangeError` | Typed error with `.code`: `'INVALID_FORMAT' \| 'INVALID_OFFSET' \| 'INVALID_ISO_WEEK' \| 'INVALID_TIMEZONE' \| 'INVALID_CALENDAR_DATE' \| 'TOKEN_MISMATCH'`. |
+| `assertValidTimeZone` | `assertValidTimeZone(tz: string): string` | Validates alias/IANA timezone or throws `DateParseError('INVALID_TIMEZONE')`. |
+| `assertValidOffset` | `assertValidOffset(offset: string): number` | Validates `Z` / `±HH:mm` offset (hours `00`–`23`, minutes `00`–`59`) or throws `DateParseError('INVALID_OFFSET')`. |
+| `getISOWeeksInYear` / `assertValidISOWeek` | `(year: number) => 52 \| 53` / `(year: number, week: number) => void` | Computes ISO weeks in a year and validates ISO week bounds (`INVALID_ISO_WEEK`). |
+| `assertNoCalendarRollover` | `assertNoCalendarRollover(year, month, day, date?): void` | Rejects calendar rollovers (`INVALID_CALENDAR_DATE`). |
+| `formatLocaleDate` | `formatLocaleDate(date?, locale?, options?: LocaleDateFormatOptions): string` | Regional `Intl.DateTimeFormat` formatting (`full`, `long`, `medium`, `short`). |
+| `getMonthNames` / `getWeekdayNames` | `(locale?, style?: 'long' \| 'short' \| 'narrow') => readonly string[]` | Localized 12-month and 7-weekday name lists for UIs & calendars. |
+| `getLocaleWeekStart` | `getLocaleWeekStart(locale?: string): WeekStartDay` | Returns conventional week start (`0` Sun, `1` Mon, `6` Sat) for a locale. |
+| `isValidLocale` | `isValidLocale(locale: unknown): locale is string` | Non-throwing BCP 47 locale tag validator. |
+| `formatDate` | `formatDate(date: DateInput, format: string, options?: FormatDateOptions): string` | Formats a date using template tokens with optional `{ locale, timeZone }`. |
 | `relativeTime` | `relativeTime(date: DateInput, baseDate?: DateInput, locale?: string): string` | Formats human-readable relative time (`'2 hours ago'`, `'yesterday'`, `'in 5 minutes'`). |
 | `now` | `now(date?: DateInput): string` | Returns `YYYY-MM-DD HH:mm:ss:<epochMs>` for the current or given date. |
 | `utc` | `utc(date?: DateInput): string` | Returns ISO 8601 UTC string (`YYYY-MM-DDTHH:mm:ss.sssZ`). |
 
-#### Supported `formatDate` & `formatInTimeZone` Tokens
+#### Supported `formatDate`, `formatInTimeZone` & `parseDate` Tokens
 
 | Token | Output | Example |
 | :--- | :--- | :--- |
-| `YYYY` / `YY` | 4-digit / 2-digit year | `2026` / `26` |
-| `MMMM` / `MMM` / `MM` | Full / short / 2-digit month | `December` / `Dec` / `12` |
-| `DD` | 2-digit day of month (`01`–`31`) | `22` |
-| `dddd` / `ddd` | Full / short weekday | `Tuesday` / `Tue` |
+| `YYYY` / `yyyy` / `YY` | 4-digit / 2-digit year | `2026` / `26` |
+| `MMMM` / `MMM` / `MM` | Wide / short / 2-digit month (locale-aware) | `December` / `Dec` / `12` |
+| `DD` / `dd` | 2-digit day of month (`01`–`31`) | `23` |
+| `dddd` / `EEEE` / `ddd` / `EEE` | Wide / short weekday (locale-aware) | `Wednesday` / `Wed` |
 | `HH` / `hh` | 24-hour (`00`–`23`) / 12-hour (`01`–`12`) | `18` / `06` |
 | `mm` / `ss` / `SSS` | Minutes / seconds / milliseconds | `45` / `29` / `042` |
-| `A` / `a` | Meridiem (`AM`/`PM`, `am`/`pm`) | `PM` / `pm` |
+| `A` / `a` | Meridiem (locale-aware when `locale` is passed) | `PM` / `pm` |
+| `b` / `bbbb` | Short / long `dayPeriod` (`noon`, `midnight`, `in the morning`, localized) | `noon` / `in the evening` |
+| `W` / `WW` | ISO 8601 week number (`1`–`53` / `01`–`53`) | `52` / `01` |
+| `XXX` / `xxx` | UTC offset (`Z` or `±HH:mm` for `XXX`; `+00:00` or `±HH:mm` for `xxx`) | `+05:30` / `Z` |
 | `[text]` | Escaped literal text | `[at]` -> `at` |
 
 ### Weeks & Business Days

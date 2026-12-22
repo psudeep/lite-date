@@ -9,7 +9,7 @@ description: Project guidelines, architecture, commands, and conventions for the
 ## Core Principles
 
 1. **Zero Runtime Dependencies**: Never add packages to `dependencies` in `package.json`. Keep the published tarball minimal, fast to install, and free of transitive supply-chain alerts.
-2. **Strict TypeScript**: `strict: true`, `noUncheckedIndexedAccess: true`, explicit return types on exported functions, and zero `any`.
+2. **Strict TypeScript**: `strict: true`, `exactOptionalPropertyTypes: true`, `noUncheckedIndexedAccess: true`, explicit return types on exported functions, and zero `any`.
 3. **Immutability & Determinism**: Never mutate caller-supplied `Date` instances. Time-sensitive helpers accept optional reference/date parameters so callers and tests stay deterministic.
 4. **Universal Import Ergonomics & Backward Compatibility**:
    - Default TypeScript / ESM import: `import litedate from 'lite-date'`
@@ -27,9 +27,13 @@ lite-date/
 │   ├── index.ts                # Public entrypoint (default export, `litedate` namespace, top-level named exports, types)
 │   └── date/
 │       ├── index.ts            # Barrel re-export for all public date modules
-│       ├── types.ts            # Shared types (`DateInput`, `DayName`, `DateUnit`, `WeekStartDay`, `Quarter`, `EpochUnit`, `DurationParts`, etc.)
-│       ├── parse.ts            # `parseDate`, `isValidDate`
-│       ├── format.ts           # `formatDate`, `now`, `utc`, `relativeTime`
+│       ├── types.ts            # Shared types (`DateInput`, `DayName`, `DateUnit`, `SafeParseResult`, `FormatDateOptions`, `ParseDateOptions`, etc.)
+│       ├── errors.ts           # Typed `DateParseError` class & `DateParseErrorCode` union
+│       ├── validators.ts       # `assertValidTimeZone`, `assertValidOffset`, `getISOWeeksInYear`, `assertValidISOWeek`, `assertNoCalendarRollover`
+│       ├── locale-cache.ts     # Bounded LRU `Intl` dictionary cache, `normalizeLocaleText`, `normalizeLocaleDigits`
+│       ├── parse.ts            # `parseDate` (standard + locale pattern round-trip), `safeParseDate`, `parseISOStrict`, `isValidDate`
+│       ├── format.ts           # `formatDate` (locale + timezone + dayPeriod + ISO week + offset tokens), `now`, `utc`, `relativeTime`
+│       ├── locale.ts           # `formatLocaleDate`, `getMonthNames`, `getWeekdayNames`, `getLocaleWeekStart`, `isValidLocale`
 │       ├── timezone.ts         # `utcToIST`, `istToUTC`, `toIST`, `toUTC`, `convertTimeZone`, `parseInTimeZone`, `formatInTimeZone`, `toISOStringWithOffset`, `getTimeZoneOffset*`, `resolveTimeZone`, `isValidTimeZone`
 │       ├── epoch.ts            # `dateToEpoch`, `toEpochSeconds`, `toEpochMs`, `fromEpoch`, `epochToTimestamp`
 │       ├── arithmetic.ts       # `add`, `subtract`, `add/subtractSeconds..Years`
@@ -39,7 +43,8 @@ lite-date/
 │       ├── duration.ts         # `parseDuration`, `formatDuration`, `toMilliseconds`, `toSeconds`, `timeOfDay`, `setTime`
 │       └── info.ts             # `timestamp`, `unix`, `day`, `month`, `timezone`, `tzoffset`, `daysInMonth`, `quarter`, `dayOfYear`, `weekOfYear`
 ├── tests/
-│   ├── date.test.mjs           # ESM test suite using built-in `node:test`
+│   ├── date.test.mjs           # ESM core test suite using built-in `node:test`
+│   ├── roundtrip.test.mjs      # 15-locale automated round-trip & strict validation matrix
 │   ├── cjs.test.cjs            # CommonJS compatibility test suite
 │   └── types.test.ts           # TypeScript `NodeNext` consumer export verification
 ├── scripts/

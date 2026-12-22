@@ -1,89 +1,23 @@
-import {
-  applyFormatTokens,
-  assertFormatString,
-  FULL_DAYS,
-  pad2,
-  pad3,
-  pad4,
-  type FormatDateParts,
-} from './format.js';
+import { applyFormatTokens, assertFormatString, pad2, pad3, pad4 } from './format.js';
 import { parseDate } from './parse.js';
-import type { ConvertTimeZoneOptions, DateInput, DayName } from './types.js';
+import type { ConvertTimeZoneOptions, DateInput, FormatInTimeZoneOptions } from './types.js';
+import {
+  assertNoCalendarRollover,
+  assertValidTimeZone,
+  extractZonedParts,
+  formatOffsetMinutes,
+  getOffsetMinutesForDate,
+  TIMEZONE_ALIASES,
+  wallClockToZonedDate,
+} from './validators.js';
 
-/**
- * Common timezone shorthand aliases mapped to canonical IANA time zone identifiers.
- */
-export const TIMEZONE_ALIASES: Readonly<Record<string, string>> = {
-  UTC: 'UTC',
-  GMT: 'UTC',
-  IST: 'Asia/Kolkata',
-  EST: 'America/New_York',
-  EDT: 'America/New_York',
-  CST: 'America/Chicago',
-  CDT: 'America/Chicago',
-  MST: 'America/Denver',
-  MDT: 'America/Denver',
-  PST: 'America/Los_Angeles',
-  PDT: 'America/Los_Angeles',
-  BST: 'Europe/London',
-  CET: 'Europe/Paris',
-  CEST: 'Europe/Paris',
-  GST: 'Asia/Dubai',
-  SGT: 'Asia/Singapore',
-  JST: 'Asia/Tokyo',
-  AEST: 'Australia/Sydney',
-  AEDT: 'Australia/Sydney',
-};
+export { TIMEZONE_ALIASES };
 
 const EXPLICIT_OFFSET_REGEX = /(?:[zZ]|[+-]\d{2}:?\d{2})$/;
 const ISO_WALL_CLOCK_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/;
 const DMY_WALL_CLOCK_REGEX =
   /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/;
-
-function extractZonedParts(date: Date, ianaTimeZone: string): FormatDateParts {
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: ianaTimeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: 'long',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    fractionalSecondDigits: 3,
-    hourCycle: 'h23',
-  });
-
-  const resolved: Record<string, string> = {};
-  for (const part of formatter.formatToParts(date)) {
-    if (part.type !== 'literal') {
-      resolved[part.type] = part.value;
-    }
-  }
-
-  const rawHours = Number(resolved.hour ?? '0');
-  const weekdayIndex = FULL_DAYS.indexOf((resolved.weekday ?? 'Sunday') as DayName);
-
-  return {
-    year: Number(resolved.year ?? '0'),
-    month: Number(resolved.month ?? '1'),
-    day: Number(resolved.day ?? '1'),
-    weekday: weekdayIndex >= 0 ? weekdayIndex : 0,
-    hours: rawHours === 24 ? 0 : rawHours,
-    minutes: Number(resolved.minute ?? '0'),
-    seconds: Number(resolved.second ?? '0'),
-    milliseconds: Number(resolved.fractionalSecond ?? '0'),
-  };
-}
-
-function formatOffsetMinutes(offsetMinutes: number): string {
-  const sign = offsetMinutes >= 0 ? '+' : '-';
-  const absMinutes = Math.abs(offsetMinutes);
-  const hours = Math.floor(absMinutes / 60);
-  const minutes = absMinutes % 60;
-  return `${sign}${pad2(hours)}:${pad2(minutes)}`;
-}
 
 function validateWallClockParts(
   year: number,
@@ -94,14 +28,7 @@ function validateWallClockParts(
   seconds: number,
   milliseconds: number,
 ): void {
-  const check = new Date(Date.UTC(year, month - 1, day));
-  if (
-    check.getUTCFullYear() !== year ||
-    check.getUTCMonth() !== month - 1 ||
-    check.getUTCDate() !== day
-  ) {
-    throw new RangeError(`Invalid calendar date: year=${year}, month=${month}, day=${day}.`);
-  }
+  assertNoCalendarRollover(year, month, day);
   if (hours > 23 || minutes > 59 || seconds > 59 || milliseconds > 999) {
     throw new RangeError(
       `Invalid time components: ${hours}:${minutes}:${seconds}.${milliseconds}.`,
@@ -117,14 +44,7 @@ export function resolveTimeZone(timeZone: string): string {
   if (typeof timeZone !== 'string' || timeZone.trim().length === 0) {
     throw new TypeError('Expected "timeZone" to be a non-empty timezone string.');
   }
-
-  const trimmed = timeZone.trim();
-  const alias = TIMEZONE_ALIASES[trimmed.toUpperCase()];
-  const candidate = alias ?? trimmed;
-
-  // Validate against the runtime's IANA database
-  new Intl.DateTimeFormat('en-US', { timeZone: candidate });
-  return candidate;
+  return assertValidTimeZone(timeZone);
 }
 
 /**
@@ -136,7 +56,7 @@ export function isValidTimeZone(timeZone: unknown): timeZone is string {
     return false;
   }
   try {
-    resolveTimeZone(timeZone);
+    assertValidTimeZone(timeZone);
     return true;
   } catch {
     return false;
@@ -149,27 +69,7 @@ export function isValidTimeZone(timeZone: unknown): timeZone is string {
  */
 export function getTimeZoneOffsetMinutes(timeZone: string, date: DateInput = new Date()): number {
   const iana = resolveTimeZone(timeZone);
-  const parsed = parseDate(date);
-  const zoned = extractZonedParts(parsed, iana);
-
-  const asUtcMs = Date.UTC(
-    zoned.year,
-    zoned.month - 1,
-    zoned.day,
-    zoned.hours,
-    zoned.minutes,
-    zoned.seconds,
-  );
-  const utcWholeSecMs = Date.UTC(
-    parsed.getUTCFullYear(),
-    parsed.getUTCMonth(),
-    parsed.getUTCDate(),
-    parsed.getUTCHours(),
-    parsed.getUTCMinutes(),
-    parsed.getUTCSeconds(),
-  );
-
-  return Math.round((asUtcMs - utcWholeSecMs) / 60_000);
+  return getOffsetMinutesForDate(iana, parseDate(date));
 }
 
 /**
@@ -183,11 +83,18 @@ export function getTimeZoneOffset(timeZone: string, date: DateInput = new Date()
  * Formats a date in a specific timezone alias (e.g., `'IST'`, `'UTC'`, `'EST'`) or IANA time zone
  * (e.g., `'Asia/Kolkata'`, `'America/New_York'`) using Node's built-in `Intl.DateTimeFormat`.
  */
-export function formatInTimeZone(date: DateInput, timeZone: string, format: string): string {
+export function formatInTimeZone(
+  date: DateInput,
+  timeZone: string,
+  format: string,
+  options: FormatInTimeZoneOptions = {},
+): string {
   assertFormatString(format);
   const iana = resolveTimeZone(timeZone);
   const parsed = parseDate(date);
-  return applyFormatTokens(extractZonedParts(parsed, iana), format);
+  const parts = extractZonedParts(parsed, iana);
+  const offsetMinutes = getOffsetMinutesForDate(iana, parsed);
+  return applyFormatTokens({ ...parts, offsetMinutes }, format, options.locale);
 }
 
 /**
@@ -241,12 +148,7 @@ export function parseInTimeZone(dateString: string, timeZone: string): Date {
   }
 
   validateWallClockParts(year, month, day, hours, minutes, seconds, milliseconds);
-
-  const wallAsUtcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds, milliseconds);
-  const offset1 = getTimeZoneOffsetMinutes(iana, new Date(wallAsUtcMs));
-  const guess1 = wallAsUtcMs - offset1 * 60_000;
-  const offset2 = getTimeZoneOffsetMinutes(iana, new Date(guess1));
-  return new Date(wallAsUtcMs - offset2 * 60_000);
+  return wallClockToZonedDate(iana, year, month, day, hours, minutes, seconds, milliseconds);
 }
 
 /**
@@ -260,7 +162,7 @@ export function toISOStringWithOffset(
   const iana = resolveTimeZone(timeZone);
   const parsed = parseDate(date);
   const parts = extractZonedParts(parsed, iana);
-  const offset = getTimeZoneOffset(iana, parsed);
+  const offset = formatOffsetMinutes(getOffsetMinutesForDate(iana, parsed));
 
   return (
     `${pad4(parts.year)}-${pad2(parts.month)}-${pad2(parts.day)}` +
@@ -286,7 +188,12 @@ export function convertTimeZone(
       : parseDate(date);
 
   if (options.format !== undefined) {
-    return formatInTimeZone(parsed, targetIana, options.format);
+    return formatInTimeZone(
+      parsed,
+      targetIana,
+      options.format,
+      options.locale !== undefined ? { locale: options.locale } : {},
+    );
   }
 
   return targetIana === 'UTC' ? parsed.toISOString() : toISOStringWithOffset(parsed, targetIana);

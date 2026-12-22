@@ -22,6 +22,7 @@ Originally built against Node.js `v16.13.1`, TypeScript ES5 target, and deprecat
 - Fixed single-occurrence token replacement in `formatDate` and timezone-shift issues when parsing date-only `YYYY-MM-DD` strings.
 - Added comprehensive ESM & CJS test suites using Node's built-in `node:test` runner and a GitHub Actions CI matrix across Node `20.x`, `22.x`, `24.x`, and `lts/*`.
 - Expanded in `v1.1.0` with zero-dependency epoch conversions (`src/date/epoch.ts`), IST/UTC/IANA timezone conversions (`src/date/timezone.ts`), week & business-day helpers (`src/date/week.ts`), and duration/time utilities (`src/date/duration.ts`).
+- Expanded in `v1.2.0` with typed `DateParseError`, strict validators (`src/date/validators.ts`), bounded `Intl` locale dictionary caching (`src/date/locale-cache.ts`), locale-safe `formatDate` <-> `parseDate` round-trip support verified across 15 locales (`tests/roundtrip.test.mjs`), `safeParseDate`, `parseISOStrict`, locale helpers (`src/date/locale.ts`), and `exactOptionalPropertyTypes: true`.
 
 ## Build Architecture
 

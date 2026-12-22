@@ -19,8 +19,9 @@ describe('lite-date (CommonJS)', () => {
     );
   });
 
-  it('supports direct destructuring, default export, and v1.1.0 epoch/timezone/week/duration helpers', () => {
+  it('supports direct destructuring, default export, and v1.1.0/v1.2.0 helpers', () => {
     const {
+      DateParseError,
       formatDate,
       formatInTimeZone,
       utcToIST,
@@ -35,6 +36,10 @@ describe('lite-date (CommonJS)', () => {
       unix,
       day,
       utc,
+      parseDate,
+      safeParseDate,
+      parseISOStrict,
+      getLocaleWeekStart,
     } = pkg;
     assert.equal(formatDate('2026-12-18', 'DD/MM/YYYY'), '18/12/2026');
     assert.equal(formatInTimeZone('2026-12-18T13:13:48Z', 'IST', 'HH:mm'), '18:43');
@@ -54,5 +59,24 @@ describe('lite-date (CommonJS)', () => {
     assert.equal(day('2026-12-18'), 'Friday');
     assert.equal(utc('2026-12-18T00:00:00.000Z'), '2026-12-18T00:00:00.000Z');
     assert.equal(pkg.default.formatDate, formatDate);
+
+    // v1.2.0 locale round-trip & strict ISO validation
+    const formattedTr = formatDate(
+      new Date(2026, 11, 23, 12, 0, 0),
+      'EEEE, MMMM dd, yyyy hh:mm bbbb',
+      {
+        locale: 'tr',
+      },
+    );
+    assert.equal(
+      parseDate(formattedTr, 'EEEE, MMMM dd, yyyy hh:mm bbbb', { locale: 'tr' }).getHours(),
+      12,
+    );
+    assert.throws(
+      () => parseISOStrict('2026-12-23T10:00:00+24:00'),
+      (err) => err instanceof DateParseError && err.code === 'INVALID_OFFSET',
+    );
+    assert.equal(safeParseDate('2025-W53 Monday', 'yyyy-[W]W EEEE').ok, false);
+    assert.equal(getLocaleWeekStart('fr-FR'), 1);
   });
 });

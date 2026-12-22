@@ -1,5 +1,13 @@
+import { getLocaleDictionary } from './locale-cache.js';
 import { parseDate } from './parse.js';
-import type { DateInput, DayName } from './types.js';
+import type { DateInput, DayName, FormatDateOptions } from './types.js';
+import {
+  assertValidTimeZone,
+  extractZonedParts,
+  formatOffsetMinutes,
+  getISOWeekNumber,
+  getOffsetMinutesForDate,
+} from './validators.js';
 
 const FULL_MONTHS: readonly string[] = [
   'January',
@@ -43,7 +51,8 @@ export const FULL_DAYS: readonly DayName[] = [
 
 const SHORT_DAYS: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const FORMAT_TOKEN_REGEX = /\[([^\]]+)\]|YYYY|YY|MMMM|MMM|MM|DD|dddd|ddd|HH|hh|mm|ss|SSS|A|a/g;
+const FORMAT_TOKEN_REGEX =
+  /\[([^\]]+)\]|YYYY|yyyy|YY|MMMM|MMM|MM|dddd|ddd|DD|dd|EEEE|EEE|HH|hh|mm|ss|SSS|bbbb|b|WW|W|XXX|xxx|A|a/g;
 
 export interface FormatDateParts {
   readonly year: number;
@@ -54,6 +63,7 @@ export interface FormatDateParts {
   readonly minutes: number; // 0-59
   readonly seconds: number; // 0-59
   readonly milliseconds: number; // 0-999
+  readonly offsetMinutes?: number;
 }
 
 export function pad2(value: number): string {
@@ -74,60 +84,124 @@ export function assertFormatString(format: string): void {
   }
 }
 
-export function applyFormatTokens(parts: FormatDateParts, format: string): string {
+export function applyFormatTokens(parts: FormatDateParts, format: string, locale?: string): string {
   const hours12 = parts.hours % 12 === 0 ? 12 : parts.hours % 12;
   const isPm = parts.hours >= 12;
   const monthIdx = parts.month - 1;
+  const isoWeek = getISOWeekNumber(parts.year, parts.month, parts.day);
+  const offsetMin = parts.offsetMinutes ?? 0;
+  const offsetStr = formatOffsetMinutes(offsetMin);
+  const offsetXxx = offsetMin === 0 ? 'Z' : offsetStr;
+
+  const year4 = pad4(parts.year);
+  const year2 = pad2(parts.year % 100);
+  const month2 = pad2(parts.month);
+  const day2 = pad2(parts.day);
+
+  const dict = locale !== undefined ? getLocaleDictionary(locale) : undefined;
+  const wideMonth =
+    dict !== undefined ? (dict.months.wide[monthIdx] ?? '') : (FULL_MONTHS[monthIdx] ?? '');
+  const shortMonth =
+    dict !== undefined ? (dict.months.short[monthIdx] ?? '') : (SHORT_MONTHS[monthIdx] ?? '');
+  const wideDay =
+    dict !== undefined
+      ? (dict.weekdays.wide[parts.weekday] ?? '')
+      : (FULL_DAYS[parts.weekday] ?? '');
+  const shortDay =
+    dict !== undefined
+      ? (dict.weekdays.short[parts.weekday] ?? '')
+      : (SHORT_DAYS[parts.weekday] ?? '');
+
+  let meridiemLower: string;
+  let meridiemUpper: string;
+  if (dict !== undefined) {
+    const rawMeridiem = isPm ? dict.meridiem.pm : dict.meridiem.am;
+    meridiemLower = rawMeridiem;
+    meridiemUpper = rawMeridiem.toLocaleUpperCase(dict.locale);
+  } else {
+    meridiemLower = isPm ? 'pm' : 'am';
+    meridiemUpper = isPm ? 'PM' : 'AM';
+  }
+
+  const getDayPeriod = (style: 'short' | 'long'): string => {
+    const dpDict = dict ?? getLocaleDictionary('en-US');
+    const table = dpDict.dayPeriods[style];
+    const slot =
+      parts.minutes === 0 && parts.seconds === 0 ? table.atZeroMinute : table.atNonZeroMinute;
+    return slot[parts.hours] ?? '';
+  };
 
   const tokens: Record<string, string> = {
-    YYYY: pad4(parts.year),
-    YY: pad2(parts.year % 100),
-    MMMM: FULL_MONTHS[monthIdx] ?? '',
-    MMM: SHORT_MONTHS[monthIdx] ?? '',
-    MM: pad2(parts.month),
-    DD: pad2(parts.day),
-    dddd: FULL_DAYS[parts.weekday] ?? '',
-    ddd: SHORT_DAYS[parts.weekday] ?? '',
+    YYYY: year4,
+    yyyy: year4,
+    YY: year2,
+    MMMM: wideMonth,
+    MMM: shortMonth,
+    MM: month2,
+    DD: day2,
+    dd: day2,
+    dddd: wideDay,
+    EEEE: wideDay,
+    ddd: shortDay,
+    EEE: shortDay,
     HH: pad2(parts.hours),
     hh: pad2(hours12),
     mm: pad2(parts.minutes),
     ss: pad2(parts.seconds),
     SSS: pad3(parts.milliseconds),
-    A: isPm ? 'PM' : 'AM',
-    a: isPm ? 'pm' : 'am',
+    W: String(isoWeek),
+    WW: pad2(isoWeek),
+    XXX: offsetXxx,
+    xxx: offsetStr,
+    A: meridiemUpper,
+    a: meridiemLower,
   };
 
   return format.replace(FORMAT_TOKEN_REGEX, (match, escaped: string | undefined) => {
     if (escaped !== undefined) {
       return escaped;
     }
+    if (match === 'b') {
+      return getDayPeriod('short');
+    }
+    if (match === 'bbbb') {
+      return getDayPeriod('long');
+    }
     return tokens[match] ?? match;
   });
 }
 
 /**
- * Formats a date in the local timezone according to a token template string.
+ * Formats a date according to a token template string, with optional BCP 47 `locale`
+ * and IANA/alias `timeZone`.
  *
  * Supported tokens:
- * - `YYYY`: 4-digit year (`2026`)
- * - `YY`: 2-digit year (`26`)
- * - `MMMM`: Full month name (`December`)
- * - `MMM`: Short month name (`Dec`)
- * - `MM`: 2-digit month (`01`–`12`)
- * - `DD`: 2-digit day of month (`01`–`31`)
- * - `dddd`: Full weekday name (`Friday`)
- * - `ddd`: Short weekday name (`Fri`)
- * - `HH`: 2-digit 24-hour clock (`00`–`23`)
- * - `hh`: 2-digit 12-hour clock (`01`–`12`)
- * - `mm`: 2-digit minutes (`00`–`59`)
- * - `ss`: 2-digit seconds (`00`–`59`)
- * - `SSS`: 3-digit milliseconds (`000`–`999`)
- * - `A` / `a`: Meridiem (`AM`/`PM`, `am`/`pm`)
+ * - `YYYY` / `yyyy`: 4-digit year (`2026`), `YY`: 2-digit year (`26`)
+ * - `MMMM` / `MMM` / `MM`: Wide / short / 2-digit month (localized when `options.locale` is set)
+ * - `DD` / `dd`: 2-digit day of month (`01`–`31`)
+ * - `dddd` / `EEEE` / `ddd` / `EEE`: Wide / short weekday (localized when `options.locale` is set)
+ * - `HH` / `hh`: 24-hour (`00`–`23`) / 12-hour (`01`–`12`) clock
+ * - `mm` / `ss` / `SSS`: Minutes / seconds / milliseconds
+ * - `A` / `a`: Meridiem (localized when `options.locale` is set)
+ * - `b` / `bbbb`: Short / long localized `dayPeriod` (`noon`, `midnight`, `in the morning`, etc.)
+ * - `W` / `WW`: ISO 8601 week number (`1`–`53` / `01`–`53`)
+ * - `XXX` / `xxx`: UTC offset (`+05:30` or `Z` for `XXX`; `+00:00` for `xxx`)
  * - `[text]`: Escaped literal text (e.g., `'YYYY-MM-DD [at] hh:mm A'`)
  */
-export function formatDate(date: DateInput, format: string): string {
+export function formatDate(
+  date: DateInput,
+  format: string,
+  options: FormatDateOptions = {},
+): string {
   assertFormatString(format);
   const parsed = parseDate(date);
+
+  if (options.timeZone !== undefined) {
+    const iana = assertValidTimeZone(options.timeZone);
+    const zoned = extractZonedParts(parsed, iana);
+    const offsetMinutes = getOffsetMinutesForDate(iana, parsed);
+    return applyFormatTokens({ ...zoned, offsetMinutes }, format, options.locale);
+  }
 
   return applyFormatTokens(
     {
@@ -139,8 +213,10 @@ export function formatDate(date: DateInput, format: string): string {
       minutes: parsed.getMinutes(),
       seconds: parsed.getSeconds(),
       milliseconds: parsed.getMilliseconds(),
+      offsetMinutes: -parsed.getTimezoneOffset(),
     },
     format,
+    options.locale,
   );
 }
 

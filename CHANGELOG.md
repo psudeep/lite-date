@@ -2,6 +2,20 @@
 
 All notable changes to `lite-date` are documented here.
 
+## [1.2.0] - 2026-12-23
+
+### Added
+- **Typed `DateParseError` (`src/date/errors.ts`)**: Extends `RangeError` with machine-readable `.code` (`INVALID_FORMAT`, `INVALID_OFFSET`, `INVALID_ISO_WEEK`, `INVALID_TIMEZONE`, `INVALID_CALENDAR_DATE`, `TOKEN_MISMATCH`).
+- **Strict Validators (`src/date/validators.ts`)**: `assertValidTimeZone`, `assertValidOffset` (rejects `+24:00`, `+99:00`, `+05:60`), `getISOWeeksInYear`, `assertValidISOWeek` (rejects week `53` in 52-week years like `2025`), and `assertNoCalendarRollover`.
+- **Zero-Dependency `Intl` Locale Cache (`src/date/locale-cache.ts`)**: Lazily extracts and LRU-caches wide/short/narrow months & weekdays, AM/PM meridiems, 24h `dayPeriod` labels (including noon/midnight), and localized numeral systems (`gu`, `hi`, `or`, `ar-SA`, `ckb`, etc.) with Unicode NFC + `.toLocaleLowerCase(locale)` matching (`normalizeLocaleText`, `normalizeLocaleDigits`).
+- **Strict Round-Trip Parsing (`src/date/parse.ts`)**: Overloaded `parseDate(input, pattern, options?)`, non-throwing `safeParseDate(...)` returning a discriminated union, and `parseISOStrict(input)`.
+- **Locale Helpers (`src/date/locale.ts`)**: `formatLocaleDate`, `getMonthNames`, `getWeekdayNames`, `getLocaleWeekStart`, `isValidLocale`, plus optional `locale` support across `formatDate`, `formatInTimeZone`, `convertTimeZone`, `day`, `formatDuration`, and `timeOfDay`.
+- **Extended Formatting & Parsing Tokens**: Added Unicode/TR35 tokens `yyyy`, `dd`, `EEE`, `EEEE`, `b`/`bbbb` (`dayPeriod`), `W`/`WW` (ISO week), and `XXX`/`xxx` (explicit UTC offsets).
+- **Automated 15-Locale Round-Trip Test Matrix** (`tests/roundtrip.test.mjs`): Verified across `en-US`, `en-NL`, `gu`, `hi`, `or`, `tr`, `zh-CN`, `es`, `pt-BR`, `fr-CA`, `ar-SA`, `he`, `bg`, `vi`, and `ckb`.
+
+### Changed
+- Enabled `exactOptionalPropertyTypes: true` in `tsconfig.json` and `tsconfig.types-test.json`.
+
 ## [1.1.0] - 2026-12-22
 
 ### Added
