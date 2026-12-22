@@ -45,9 +45,11 @@ lite-date/
 ├── tests/
 │   ├── date.test.mjs           # ESM core test suite using built-in `node:test`
 │   ├── roundtrip.test.mjs      # 15-locale automated round-trip & strict validation matrix
+│   ├── browser.test.mjs        # Isolated VM browser CDN bundle verification
 │   ├── cjs.test.cjs            # CommonJS compatibility test suite
 │   └── types.test.ts           # TypeScript `NodeNext` consumer export verification
 ├── scripts/
+│   ├── build-browser.mjs       # Builds minified IIFE browser bundle (`lib/browser/lite-date.min.js`)
 │   └── emit-package-types.mjs  # Emits lib/cjs/package.json and lib/esm/package.json markers
 ├── lib/                        # Build artifacts (gitignored; published to npm via `files`)
 ├── .github/

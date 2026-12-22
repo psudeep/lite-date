@@ -217,8 +217,8 @@ export function assertNoCalendarRollover(
     return;
   }
 
-  const probe = new Date(Date.UTC(year, month - 1, day));
-  probe.setUTCFullYear(year);
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
   if (
     probe.getUTCFullYear() !== year ||
     probe.getUTCMonth() !== month - 1 ||
@@ -238,6 +238,7 @@ export function assertNoCalendarRollover(
 export function extractZonedParts(date: Date, ianaTimeZone: string): ZonedDateParts {
   const formatter = new Intl.DateTimeFormat('en-US', {
     timeZone: ianaTimeZone,
+    era: 'short',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -256,11 +257,13 @@ export function extractZonedParts(date: Date, ianaTimeZone: string): ZonedDatePa
     }
   }
 
+  const rawYear = Number(resolved.year ?? '0');
+  const astronomicalYear = resolved.era === 'BC' ? 1 - rawYear : rawYear;
   const rawHours = Number(resolved.hour ?? '0');
   const weekdayIndex = FULL_ENGLISH_DAYS.indexOf((resolved.weekday ?? 'Sunday') as DayName);
 
   return {
-    year: Number(resolved.year ?? '0'),
+    year: astronomicalYear,
     month: Number(resolved.month ?? '1'),
     day: Number(resolved.day ?? '1'),
     weekday: weekdayIndex >= 0 ? weekdayIndex : 0,
@@ -277,24 +280,15 @@ export function extractZonedParts(date: Date, ianaTimeZone: string): ZonedDatePa
 export function getOffsetMinutesForDate(ianaTimeZone: string, date: Date): number {
   const zoned = extractZonedParts(date, ianaTimeZone);
 
-  const asUtcMs = Date.UTC(
-    zoned.year,
-    zoned.month - 1,
-    zoned.day,
-    zoned.hours,
-    zoned.minutes,
-    zoned.seconds,
-  );
-  const utcWholeSecMs = Date.UTC(
-    date.getUTCFullYear(),
-    date.getUTCMonth(),
-    date.getUTCDate(),
-    date.getUTCHours(),
-    date.getUTCMinutes(),
-    date.getUTCSeconds(),
-  );
+  const asUtc = new Date(0);
+  asUtc.setUTCFullYear(zoned.year, zoned.month - 1, zoned.day);
+  asUtc.setUTCHours(zoned.hours, zoned.minutes, zoned.seconds, 0);
 
-  return Math.round((asUtcMs - utcWholeSecMs) / 60_000);
+  const utcWholeSec = new Date(0);
+  utcWholeSec.setUTCFullYear(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  utcWholeSec.setUTCHours(date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds(), 0);
+
+  return Math.round((asUtc.getTime() - utcWholeSec.getTime()) / 60_000);
 }
 
 /**
@@ -311,7 +305,10 @@ export function wallClockToZonedDate(
   seconds: number,
   milliseconds: number,
 ): Date {
-  const wallAsUtcMs = Date.UTC(year, month - 1, day, hours, minutes, seconds, milliseconds);
+  const wallAsUtc = new Date(0);
+  wallAsUtc.setUTCFullYear(year, month - 1, day);
+  wallAsUtc.setUTCHours(hours, minutes, seconds, milliseconds);
+  const wallAsUtcMs = wallAsUtc.getTime();
   const offset1 = getOffsetMinutesForDate(ianaTimeZone, new Date(wallAsUtcMs));
   const guess1 = wallAsUtcMs - offset1 * 60_000;
   const offset2 = getOffsetMinutesForDate(ianaTimeZone, new Date(guess1));

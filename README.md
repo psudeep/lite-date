@@ -129,15 +129,49 @@ epochToTimestamp(1797923729, { timeZone: 'IST', format: 'YYYY-MM-DD HH:mm:ss' })
 litedate.litedate.now();
 ```
 
+### Browser / CDN Usage
+
+`lite-date` uses pure Web APIs (`Date`, `Intl`) with zero Node-specific code and works directly in browsers via CDN:
+
+#### Modern ES Module (`<script type="module">`)
+
+```html
+<script type="module">
+  import litedate, { formatDate, formatLocaleDate, utcToIST } from 'https://cdn.jsdelivr.net/npm/lite-date/+esm';
+  // Or via esm.sh: https://esm.sh/lite-date
+
+  console.log(formatDate('2023-05-17', 'MMM DD YY', { locale: 'fr-CA' })); // 'mai 17 23'
+  console.log(formatLocaleDate('2023-05-17', 'fr-CA', { dateStyle: 'long' })); // '17 mai 2023'
+  console.log(utcToIST('2026-12-22 07:15:29')); // '2026-12-22T12:45:29.000+05:30'
+</script>
+```
+
+#### Classic `<script>` Tag (Global `window.litedate`)
+
+```html
+<!-- jsDelivr -->
+<script src="https://cdn.jsdelivr.net/npm/lite-date"></script>
+<!-- Or unpkg -->
+<!-- <script src="https://unpkg.com/lite-date"></script> -->
+
+<script>
+  console.log(litedate.formatDate('2023-05-17', 'MMM DD YY', { locale: 'fr-CA' })); // 'mai 17 23'
+  console.log(litedate.formatLocaleDate('2023-05-17', 'fr-CA', { dateStyle: 'long' })); // '17 mai 2023'
+  console.log(litedate.dateToEpoch('2026-12-22T07:15:29Z')); // 1797923729
+</script>
+```
+
 ### Strict Validation Guarantees vs. Existing Libraries
 
-| Edge Case | Native `new Date()` | `moment` / `date-fns` | `lite-date` v1.2.0 |
+| Edge Case | Native `new Date()` | `moment` / `date-fns` | `lite-date` v1.3.0 |
 | :--- | :--- | :--- | :--- |
 | Calendar rollover (`2026-02-29`, `2026-02-30`) | Silently rolls to March | Often lax or inconsistent | Throws `DateParseError` (`INVALID_CALENDAR_DATE`) |
 | Invalid UTC offset (`+24:00`, `+99:00`, `+05:60`) | Varies / NaN | Often silently accepted | Throws `DateParseError` (`INVALID_OFFSET`) |
 | ISO week `53` in 52-week year (`2025-W53`) | Not supported | Silently rolls into next year | Throws `DateParseError` (`INVALID_ISO_WEEK`) |
 | Invalid IANA time zone (`Mars/Olympus`) | Throws generic `RangeError` | Requires plugin / tzdata | Throws `DateParseError` (`INVALID_TIMEZONE`) |
-| Non-English round-trip (`tr`, `gu`, `hi`, `or`, `ar-SA`, `ckb`, `es`, `he`, `vi`) | Not supported | Hand-maintained locale JSONs (hundreds of kB, frequent round-trip bugs) | Zero-byte `Intl` cache, NFC + `.toLocaleLowerCase(locale)`, local digits, verified across 15 locales |
+| French Canada (`fr-CA`) date formatting | CLDR-accurate | `moment` adds wrong `17e` ordinal | CLDR-accurate (`mai 17 23`, `17 mai 2023`) |
+| Era round-trip (`ja-Hira`, `G`–`GGGGG`, BC/AD) | Not supported | `date-fns` localizer/matcher drift (`Invalid Date`) | Single-source `Intl` cache — 100% round-trip across `G`–`GGGGG` + Hiragana `きげんぜん` |
+| Non-English round-trip (`tr`, `gu`, `hi`, `or`, `ar-SA`, `ckb`, `es`, `he`, `vi`) | Not supported | Hand-maintained locale JSONs (hundreds of kB, frequent round-trip bugs) | Zero-byte `Intl` cache, NFC + `.toLocaleLowerCase(locale)`, local digits, verified across 15+ locales |
 
 ### Supported Locales
 
@@ -177,6 +211,7 @@ Built-in shorthand aliases: `UTC`, `GMT`, `IST` (`Asia/Kolkata`), `EST`/`EDT` (`
 | `toISOStringWithOffset` | `toISOStringWithOffset(date?: DateInput, timeZone?: string): string` | RFC 3339 / ISO 8601 string with explicit `±HH:mm` offset. |
 | `getTimeZoneOffset` | `getTimeZoneOffset(timeZone: string, date?: DateInput): string` | DST-aware canonical offset string (`'+05:30'`, `'-05:00'`, `'+00:00'`). |
 | `getTimeZoneOffsetMinutes` | `getTimeZoneOffsetMinutes(timeZone: string, date?: DateInput): number` | Signed DST-aware offset in minutes (`+330` for IST, `-300` for winter EST). |
+| `isDST` | `isDST(date?: DateInput, timeZone?: string): boolean` | Returns `true` if Daylight Saving Time is active for `date` in `timeZone` (Northern & Southern hemispheres). |
 | `resolveTimeZone` | `resolveTimeZone(timeZone: string): string` | Resolves an alias or validates an IANA timezone name. |
 | `isValidTimeZone` | `isValidTimeZone(timeZone: unknown): timeZone is string` | Non-throwing check for valid timezone aliases or IANA names. |
 
@@ -207,7 +242,7 @@ Built-in shorthand aliases: `UTC`, `GMT`, `IST` (`Asia/Kolkata`), `EST`/`EDT` (`
 | Token | Output | Example |
 | :--- | :--- | :--- |
 | `YYYY` / `yyyy` / `YY` | 4-digit / 2-digit year | `2026` / `26` |
-| `MMMM` / `MMM` / `MM` | Wide / short / 2-digit month (locale-aware) | `December` / `Dec` / `12` |
+| `MMMM` / `LLLL` / `MMM` / `LLL` / `MM` | Wide / short / 2-digit month (locale-aware) | `December` / `Dec` / `12` |
 | `DD` / `dd` | 2-digit day of month (`01`–`31`) | `23` |
 | `dddd` / `EEEE` / `ddd` / `EEE` | Wide / short weekday (locale-aware) | `Wednesday` / `Wed` |
 | `HH` / `hh` | 24-hour (`00`–`23`) / 12-hour (`01`–`12`) | `18` / `06` |
@@ -215,6 +250,7 @@ Built-in shorthand aliases: `UTC`, `GMT`, `IST` (`Asia/Kolkata`), `EST`/`EDT` (`
 | `A` / `a` | Meridiem (locale-aware when `locale` is passed) | `PM` / `pm` |
 | `b` / `bbbb` | Short / long `dayPeriod` (`noon`, `midnight`, `in the morning`, localized) | `noon` / `in the evening` |
 | `W` / `WW` | ISO 8601 week number (`1`–`53` / `01`–`53`) | `52` / `01` |
+| `G`–`GGG` / `GGGG` / `GGGGG` | Short / wide / narrow era (BC/AD, BCE/CE, localized via `Intl`) | `BC` / `Before Christ` / `B` |
 | `XXX` / `xxx` | UTC offset (`Z` or `±HH:mm` for `XXX`; `+00:00` or `±HH:mm` for `xxx`) | `+05:30` / `Z` |
 | `[text]` | Escaped literal text | `[at]` -> `at` |
 
@@ -277,6 +313,37 @@ Built-in shorthand aliases: `UTC`, `GMT`, `IST` (`Asia/Kolkata`), `EST`/`EDT` (`
 | `day` / `month` | `(date?: DateInput, locale?: string) => string` | Full weekday name / localized full month name. |
 | `timezone` / `tzoffset` | `() => string` / `(date?: DateInput) => string` | Runtime IANA timezone / local UTC offset in hours. |
 | `daysInMonth` / `quarter` / `dayOfYear` / `weekOfYear` | `(date?: DateInput) => number` | Days in month, calendar quarter (`1`–`4`), day of year (`1`–`366`), ISO week (`1`–`53`). |
+
+---
+
+## Daylight Saving Time (DST) Behavior
+
+`lite-date` is DST-aware across all IANA time zones (using native `Intl.DateTimeFormat`) and clearly distinguishes **calendar-day arithmetic** from **exact elapsed time**:
+
+| Operation | Behavior Across DST Transitions (`America/New_York` example) |
+| :--- | :--- |
+| **`addDays(date, 1)`** (calendar day) | Preserves local wall-clock time: `2026-10-31T09:00-04:00` -> **`2026-11-01T09:00-05:00`** (25 real hours across fall-back). |
+| **`addHours(date, 24)`** (exact elapsed) | Adds exactly `86,400,000 ms`: `2026-10-31T09:00-04:00` -> **`2026-11-01T08:00-05:00`**. |
+| **Fall-back repeated hour** (`01:30` occurs twice) | Both `addDays` (via ECMAScript `setDate`) and `parseInTimeZone('2026-11-01 01:30:00', 'America/New_York')` deterministically select the **first (earlier / pre-transition DST)** occurrence (`2026-11-01T01:30:00.000-04:00`). Use `addHours(result, 1)` or an explicit offset (`-05:00`) if you specifically need the second occurrence. |
+| **Spring-forward skipped hour** (`02:30` skipped) | `addDays` advances forward past the nonexistent hour: `2026-03-07T02:30-05:00` -> **`2026-03-08T03:30-04:00`**. |
+| **DST detection & offsets** | `isDST(date, timeZone)`, `getTimeZoneOffset(timeZone, date)`, `convertTimeZone`, `formatInTimeZone`, and `toISOStringWithOffset` automatically apply historical & future DST rules for both Northern and Southern hemispheres. |
+
+```ts
+import { addDays, addHours, isDST, getTimeZoneOffset, parseInTimeZone, toISOStringWithOffset } from 'lite-date';
+
+// Check whether DST is active (Northern & Southern hemispheres)
+isDST('2026-07-15T12:00:00Z', 'America/New_York'); // true  (EDT, -04:00)
+isDST('2026-01-15T12:00:00Z', 'America/New_York'); // false (EST, -05:00)
+isDST('2026-01-15T12:00:00Z', 'Australia/Sydney'); // true  (AEDT, +11:00)
+isDST('2026-07-15T12:00:00Z', 'IST');              // false (IST has no DST)
+
+// DST-aware offsets & deterministic fall-back parsing
+getTimeZoneOffset('America/New_York', '2026-01-15T12:00:00Z'); // '-05:00'
+getTimeZoneOffset('America/New_York', '2026-07-15T12:00:00Z'); // '-04:00'
+
+const fallBack = parseInTimeZone('2026-11-01 01:30:00', 'America/New_York');
+toISOStringWithOffset(fallBack, 'America/New_York'); // '2026-11-01T01:30:00.000-04:00' (first occurrence)
+```
 
 ---
 

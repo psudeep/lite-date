@@ -21,7 +21,7 @@ const STRICT_ISO_REGEX =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|z|[+-]\d{2}:?\d{2})?)?$/;
 
 const PATTERN_TOKEN_REGEX =
-  /\[([^\]]+)\]|YYYY|yyyy|YY|MMMM|MMM|MM|dddd|ddd|DD|dd|EEEE|EEE|HH|hh|mm|ss|SSS|bbbb|b|WW|W|XXX|xxx|A|a/g;
+  /\[([^\]]+)\]|YYYY|yyyy|YY|MMMM|MMM|MM|LLLL|LLL|dddd|ddd|DD|dd|EEEE|EEE|HH|hh|mm|ss|SSS|bbbb|b|WW|W|XXX|xxx|GGGGG|GGGG|GGG|GG|G|A|a/g;
 
 const MS_PER_DAY = 86_400_000;
 
@@ -172,6 +172,7 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
 
   let pos = 0;
   let year: number | undefined;
+  let era: 'bc' | 'ad' | undefined;
   let month: number | undefined;
   let day: number | undefined;
   let weekday: number | undefined;
@@ -229,7 +230,8 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
         pos += scanned.length;
         break;
       }
-      case 'MMMM': {
+      case 'MMMM':
+      case 'LLLL': {
         const matched = matchLongest(normalizedInput, pos, dict.months.wideLookup);
         if (matched === undefined) {
           throw new DateParseError(
@@ -242,7 +244,8 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
         pos += matched.length;
         break;
       }
-      case 'MMM': {
+      case 'MMM':
+      case 'LLL': {
         const matched = matchLongest(normalizedInput, pos, dict.months.shortLookup);
         if (matched === undefined) {
           throw new DateParseError(
@@ -357,6 +360,24 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
         pos += matched.length;
         break;
       }
+      case 'G':
+      case 'GG':
+      case 'GGG':
+      case 'GGGG':
+      case 'GGGGG': {
+        const eraStyle = token === 'GGGGG' ? 'narrow' : token === 'GGGG' ? 'long' : 'short';
+        const matched = matchLongest(normalizedInput, pos, dict.eras[eraStyle].lookup);
+        if (matched === undefined) {
+          throw new DateParseError(
+            'TOKEN_MISMATCH',
+            `Expected era (${eraStyle}) for locale "${dict.locale}" at position ${pos}.`,
+            { token, pos, locale: dict.locale },
+          );
+        }
+        era = matched.value;
+        pos += matched.length;
+        break;
+      }
       case 'W':
       case 'WW': {
         const scanned = scanDigits(normalizedInput, pos, 1, 2, token);
@@ -446,6 +467,16 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
     options.referenceDate !== undefined ? parseDate(options.referenceDate) : new Date(1970, 0, 1);
 
   let resolvedYear = year ?? refDate.getFullYear();
+  if (era !== undefined && year !== undefined) {
+    if (year < 1) {
+      throw new DateParseError(
+        'INVALID_CALENDAR_DATE',
+        `Era year must be >= 1, received ${year}.`,
+        { year, era },
+      );
+    }
+    resolvedYear = era === 'bc' ? 1 - year : year;
+  }
   let resolvedMonth = month;
   let resolvedDay = day;
 
@@ -478,10 +509,10 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
 
   let result: Date;
   if (offsetMinutes !== undefined) {
-    const utcMs =
-      Date.UTC(resolvedYear, finalMonth - 1, finalDay, hours, minutes, seconds, milliseconds) -
-      offsetMinutes * 60_000;
-    result = new Date(utcMs);
+    const baseUtc = new Date(0);
+    baseUtc.setUTCFullYear(resolvedYear, finalMonth - 1, finalDay);
+    baseUtc.setUTCHours(hours, minutes, seconds, milliseconds);
+    result = new Date(baseUtc.getTime() - offsetMinutes * 60_000);
   } else if (resolvedTimeZone !== undefined) {
     result = wallClockToZonedDate(
       resolvedTimeZone,
@@ -494,16 +525,9 @@ function parseWithPattern(input: string, pattern: string, options: ParseDateOpti
       milliseconds,
     );
   } else {
-    result = new Date(
-      resolvedYear,
-      finalMonth - 1,
-      finalDay,
-      hours,
-      minutes,
-      seconds,
-      milliseconds,
-    );
-    result.setFullYear(resolvedYear);
+    result = new Date(0);
+    result.setFullYear(resolvedYear, finalMonth - 1, finalDay);
+    result.setHours(hours, minutes, seconds, milliseconds);
     assertNoCalendarRollover(resolvedYear, finalMonth, finalDay, result);
   }
 

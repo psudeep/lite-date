@@ -80,6 +80,34 @@ export function getTimeZoneOffset(timeZone: string, date: DateInput = new Date()
 }
 
 /**
+ * Returns `true` if Daylight Saving Time (DST) is active for `date` in `timeZone`
+ * (defaults to the runtime's local timezone). Works for both Northern and Southern hemispheres,
+ * and returns `false` for zones that do not observe DST (e.g., `'UTC'`, `'IST'`, `'JST'`).
+ */
+export function isDST(
+  date: DateInput = new Date(),
+  timeZone: string = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): boolean {
+  const iana = resolveTimeZone(timeZone);
+  const parsed = parseDate(date);
+  const year = extractZonedParts(parsed, iana).year;
+
+  const jan = new Date(0);
+  jan.setUTCFullYear(year, 0, 1);
+  const jul = new Date(0);
+  jul.setUTCFullYear(year, 6, 1);
+
+  const janOffset = getOffsetMinutesForDate(iana, jan);
+  const julOffset = getOffsetMinutesForDate(iana, jul);
+  if (janOffset === julOffset) {
+    return false;
+  }
+
+  const standardOffset = Math.min(janOffset, julOffset);
+  return getOffsetMinutesForDate(iana, parsed) > standardOffset;
+}
+
+/**
  * Formats a date in a specific timezone alias (e.g., `'IST'`, `'UTC'`, `'EST'`) or IANA time zone
  * (e.g., `'Asia/Kolkata'`, `'America/New_York'`) using Node's built-in `Intl.DateTimeFormat`.
  */

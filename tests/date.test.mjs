@@ -36,6 +36,7 @@ import defaultLiteDate, {
   isAfter,
   isBefore,
   isBetween,
+  isDST,
   isLeapYear,
   isSameDay,
   isSameMonth,
@@ -259,13 +260,30 @@ describe('lite-date (ESM)', () => {
       assert.equal(isValidTimeZone(null), false);
     });
 
-    it('computes DST-aware timezone offsets', () => {
+    it('computes DST-aware timezone offsets and detects DST across hemispheres', () => {
       assert.equal(getTimeZoneOffsetMinutes('IST', '2026-12-22T07:15:29Z'), 330);
       assert.equal(getTimeZoneOffset('IST', '2026-12-22T07:15:29Z'), '+05:30');
       assert.equal(getTimeZoneOffset('UTC', '2026-12-22T07:15:29Z'), '+00:00');
       // New York winter EST (-05:00) vs summer EDT (-04:00)
       assert.equal(getTimeZoneOffset('America/New_York', '2026-01-15T12:00:00Z'), '-05:00');
       assert.equal(getTimeZoneOffset('America/New_York', '2026-07-15T12:00:00Z'), '-04:00');
+
+      // Northern Hemisphere DST (America/New_York)
+      assert.equal(isDST('2026-07-15T12:00:00Z', 'America/New_York'), true);
+      assert.equal(isDST('2026-01-15T12:00:00Z', 'America/New_York'), false);
+      // Southern Hemisphere DST (Australia/Sydney: Jan is summer AEDT, Jul is winter AEST)
+      assert.equal(isDST('2026-01-15T12:00:00Z', 'Australia/Sydney'), true);
+      assert.equal(isDST('2026-07-15T12:00:00Z', 'Australia/Sydney'), false);
+      // Non-DST zones
+      assert.equal(isDST('2026-07-15T12:00:00Z', 'IST'), false);
+      assert.equal(isDST('2026-07-15T12:00:00Z', 'UTC'), false);
+
+      // Fall-back repeated local hour (2026-11-01 01:30 in America/New_York): deterministically selects first (EDT -04:00) occurrence
+      const fallBack = parseInTimeZone('2026-11-01 01:30:00', 'America/New_York');
+      assert.equal(
+        toISOStringWithOffset(fallBack, 'America/New_York'),
+        '2026-11-01T01:30:00.000-04:00',
+      );
     });
 
     it('parses wall-clock strings in a source timezone and converts between IST, UTC, and other zones', () => {

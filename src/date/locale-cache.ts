@@ -30,6 +30,12 @@ export interface DayPeriodTable {
   readonly lookup: readonly LookupEntry<readonly number[]>[];
 }
 
+export interface EraStyleTable {
+  readonly bc: string;
+  readonly ad: string;
+  readonly lookup: readonly LookupEntry<'bc' | 'ad'>[];
+}
+
 export interface LocaleDictionary {
   readonly locale: string;
   readonly months: {
@@ -47,6 +53,11 @@ export interface LocaleDictionary {
     readonly wideLookup: readonly LookupEntry<number>[];
     readonly shortLookup: readonly LookupEntry<number>[];
     readonly narrowLookup: readonly LookupEntry<number>[];
+  };
+  readonly eras: {
+    readonly narrow: EraStyleTable;
+    readonly short: EraStyleTable;
+    readonly long: EraStyleTable;
   };
   readonly meridiem: {
     readonly am: string;
@@ -202,6 +213,44 @@ function extractWeekdayStyle(
   };
 }
 
+function extractEraStyle(locale: string, style: 'narrow' | 'short' | 'long'): EraStyleTable {
+  const fmt = new Intl.DateTimeFormat(locale, {
+    timeZone: 'UTC',
+    year: 'numeric',
+    era: style,
+  });
+
+  const bcSample = new Date(0);
+  bcSample.setUTCFullYear(-43, 0, 15);
+  const adSample = new Date(Date.UTC(2026, 0, 15));
+
+  const bc = fmt.formatToParts(bcSample).find((p) => p.type === 'era')?.value ?? 'BC';
+  const ad = fmt.formatToParts(adSample).find((p) => p.type === 'era')?.value ?? 'AD';
+
+  const seen = new Map<string, 'bc' | 'ad'>();
+  const addAlias = (raw: string, value: 'bc' | 'ad'): void => {
+    const norm = normalizeLocaleText(raw, locale);
+    if (norm.length > 0 && !seen.has(norm)) {
+      seen.set(norm, value);
+    }
+  };
+
+  addAlias(bc, 'bc');
+  addAlias(ad, 'ad');
+
+  // Accept Hiragana era labels for ja-Hira in addition to ICU's canonical output
+  if (locale.toLowerCase().startsWith('ja-hira')) {
+    addAlias('きげんぜん', 'bc');
+    addAlias('せいれき', 'ad');
+  }
+
+  const entries: LookupEntry<'bc' | 'ad'>[] = [];
+  for (const [normalized, value] of seen.entries()) {
+    entries.push({ normalized, value });
+  }
+  return { bc, ad, lookup: sortLongestFirst(entries) };
+}
+
 function extractMeridiem(locale: string): {
   readonly am: string;
   readonly pm: string;
@@ -345,6 +394,10 @@ export function getLocaleDictionary(locale: string): LocaleDictionary {
   const shortWeekdays = extractWeekdayStyle(canonical, 'short');
   const narrowWeekdays = extractWeekdayStyle(canonical, 'narrow');
 
+  const narrowEras = extractEraStyle(canonical, 'narrow');
+  const shortEras = extractEraStyle(canonical, 'short');
+  const longEras = extractEraStyle(canonical, 'long');
+
   const meridiem = extractMeridiem(canonical);
   const shortDayPeriods = extractDayPeriods(canonical, 'short');
   const longDayPeriods = extractDayPeriods(canonical, 'long');
@@ -367,6 +420,11 @@ export function getLocaleDictionary(locale: string): LocaleDictionary {
       wideLookup: wideWeekdays.lookup,
       shortLookup: shortWeekdays.lookup,
       narrowLookup: narrowWeekdays.lookup,
+    },
+    eras: {
+      narrow: narrowEras,
+      short: shortEras,
+      long: longEras,
     },
     meridiem,
     dayPeriods: {

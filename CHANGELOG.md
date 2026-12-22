@@ -2,6 +2,15 @@
 
 All notable changes to `lite-date` are documented here.
 
+## [1.3.0] - 2026-12-23
+
+### Added
+- **Daylight Saving Time (`isDST`) & DST Documentation**: Added `isDST(date?, timeZone?)` supporting Northern & Southern hemispheres and non-DST zones, plus a dedicated **Daylight Saving Time (DST) Behavior** guide in `README.md` detailing calendar-day `addDays` vs. elapsed `addHours(24)` across fall-back and spring-forward transitions.
+- **Era Tokens (`G`, `GG`, `GGG`, `GGGG`, `GGGGG`) & BCE/BC Year Round-Trip**: Extracts narrow/short/long eras directly from `Intl.DateTimeFormat` as a single source of truth so formatter and parser never disagree (including `ja-Hira` Hiragana `きげんぜん`/`せいれき` aliases and astronomical negative years like `-43` <-> `0044 BC`).
+- **Browser / CDN IIFE Bundle**: Ships minified `lib/browser/lite-date.min.js` (~11.4 kB gzipped, + source map) exposing global `window.litedate`, wired to `unpkg`, `jsdelivr`, and `exports["./browser"]` in `package.json`.
+- Added isolated browser VM test suite (`tests/browser.test.mjs`) verifying zero Node-API dependencies, `fr-CA` formatting (`mai 17 23`), and `ja-Hira` BC/AD era round-trips.
+- Added **Browser / CDN Usage** documentation (`<script type="module">` and classic `<script src="...">`) to `README.md`.
+
 ## [1.2.0] - 2026-12-23
 
 ### Added

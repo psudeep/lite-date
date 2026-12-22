@@ -24,6 +24,7 @@ import litedate, {
   getMonthNames,
   getWeekRange,
   getWeekdayNames,
+  isDST,
   isValidDate,
   isValidLocale,
   isValidTimeZone,
@@ -94,6 +95,7 @@ const istString: string = utcToIST('2026-12-22T07:15:29Z');
 const utcString: string = istToUTC('2026-12-22 12:45:29');
 const zonedDate: Date = parseInTimeZone('2026-12-22 12:45:29', 'IST');
 const validTz: boolean = isValidTimeZone('IST');
+const dstActive: boolean = isDST('2026-07-15T12:00:00Z', 'America/New_York');
 const validLocale: boolean = isValidLocale('en-US');
 
 const validatedTz: string = assertValidTimeZone('IST');
@@ -142,6 +144,7 @@ export {
   dayDefault,
   dayLocalized,
   difference,
+  dstActive,
   durationParts,
   durationText,
   epochSec,

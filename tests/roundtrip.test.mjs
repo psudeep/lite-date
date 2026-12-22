@@ -94,6 +94,24 @@ describe('lite-date v1.2.0 — 15-locale round-trip & strict validation', () => 
         const f4 = formatDate(d4, p4, { locale, timeZone: 'UTC' });
         const r4 = parseDate(f4, p4, { locale });
         assert.equal(r4.getTime(), d4.getTime(), `[${locale}] failed ISO week+offset: "${f4}"`);
+
+        // 5. BC/AD era round-trip across narrow (GGGGG), short (G), and wide (GGGG)
+        const bcDate = new Date(0);
+        bcDate.setFullYear(-43, 0, 15);
+        bcDate.setHours(0, 0, 0, 0);
+        const adDate = new Date(2026, 0, 15, 0, 0, 0, 0);
+        for (const eraToken of ['G', 'GGGG', 'GGGGG']) {
+          const eraPattern = `yyyy-MM-dd ${eraToken}`;
+          for (const sample of [bcDate, adDate]) {
+            const formatted = formatDate(sample, eraPattern, { locale });
+            const parsed = parseDate(formatted, eraPattern, { locale });
+            assert.equal(
+              parsed.getTime(),
+              sample.getTime(),
+              `[${locale}] failed era (${eraToken}) round-trip: "${formatted}"`,
+            );
+          }
+        }
       });
     }
   });
@@ -161,6 +179,101 @@ describe('lite-date v1.2.0 — 15-locale round-trip & strict validation', () => 
         parseDate(short, 'EEE, dd MMM yyyy HH:mm', { locale: 'es' }).getTime(),
         saturday.getTime(),
       );
+    });
+
+    it('handles ja-Hira and ja eras across all 5 widths (G through GGGGG) for BC (-43) and AD (2026)', () => {
+      const bc = new Date(0);
+      bc.setFullYear(-43, 0, 15);
+      bc.setHours(0, 0, 0, 0);
+      const ad = new Date(2026, 0, 15, 0, 0, 0, 0);
+
+      for (const locale of ['ja-Hira', 'ja', 'en-US']) {
+        for (const width of ['G', 'GG', 'GGG', 'GGGG', 'GGGGG']) {
+          const pattern = `yyyy-MM-dd ${width}`;
+          for (const sample of [bc, ad]) {
+            const formatted = formatDate(sample, pattern, { locale });
+            const parsed = parseDate(formatted, pattern, { locale });
+            assert.equal(
+              parsed.getTime(),
+              sample.getTime(),
+              `[${locale}] failed era ${width} round-trip: "${formatted}"`,
+            );
+          }
+        }
+      }
+
+      // Also parses Hiragana era labels directly for ja-Hira (date-fns regression case)
+      assert.equal(
+        parseDate('0044-01-15 きげんぜん', 'yyyy-MM-dd GGGG', { locale: 'ja-Hira' }).getTime(),
+        bc.getTime(),
+      );
+      assert.equal(
+        parseDate('2026-01-15 せいれき', 'yyyy-MM-dd GGGG', { locale: 'ja-Hira' }).getTime(),
+        ad.getTime(),
+      );
+
+      // Rejects non-existent year 0 BC
+      assert.throws(
+        () => parseDate('0000-01-15 BC', 'yyyy-MM-dd G', { locale: 'en-US' }),
+        (err) => err instanceof DateParseError && err.code === 'INVALID_CALENDAR_DATE',
+      );
+    });
+
+    it('handles Welsh (cy) BC era, French (fr/fr-CA) era, pt-BR Mon/Fri, Catalan (ca) AM/PM, Vietnamese (vi) LLLL Nov/Dec, Galician (gl) evening, and zh-CN morning/night', () => {
+      const bc = new Date(0);
+      bc.setFullYear(-43, 0, 15);
+      bc.setHours(0, 0, 0, 0);
+
+      for (const [locale, pattern] of [
+        ['cy', 'yyyy-MM-dd GGGG'],
+        ['fr', 'yyyy-MM-dd G'],
+        ['fr-CA', 'yyyy-MM-dd G'],
+      ]) {
+        const formatted = formatDate(bc, pattern, { locale });
+        assert.equal(parseDate(formatted, pattern, { locale }).getTime(), bc.getTime());
+      }
+
+      // pt-BR Monday & Friday
+      for (const sample of [new Date(2026, 11, 21, 10, 0), new Date(2026, 11, 25, 10, 0)]) {
+        const formatted = formatDate(sample, 'EEEE, dd MMMM yyyy HH:mm', { locale: 'pt-BR' });
+        assert.equal(
+          parseDate(formatted, 'EEEE, dd MMMM yyyy HH:mm', { locale: 'pt-BR' }).getTime(),
+          sample.getTime(),
+        );
+      }
+
+      // Catalan AM/PM (contains NBSP inside p. m.)
+      const caEvening = new Date(2026, 5, 15, 19, 30, 0);
+      const caFormatted = formatDate(caEvening, 'yyyy-MM-dd hh:mm a', { locale: 'ca' });
+      assert.equal(
+        parseDate(caFormatted, 'yyyy-MM-dd hh:mm a', { locale: 'ca' }).getTime(),
+        caEvening.getTime(),
+      );
+
+      // Vietnamese LLLL November & December
+      for (const sample of [new Date(2026, 10, 15, 10, 0), new Date(2026, 11, 15, 10, 0)]) {
+        const formatted = formatDate(sample, 'dd LLLL yyyy HH:mm', { locale: 'vi' });
+        assert.equal(
+          parseDate(formatted, 'dd LLLL yyyy HH:mm', { locale: 'vi' }).getTime(),
+          sample.getTime(),
+        );
+      }
+
+      // Galician evening & zh-CN morning/night
+      const glEvening = new Date(2026, 5, 15, 19, 30, 0);
+      const glFormatted = formatDate(glEvening, 'yyyy-MM-dd hh:mm bbbb', { locale: 'gl' });
+      assert.equal(
+        parseDate(glFormatted, 'yyyy-MM-dd hh:mm bbbb', { locale: 'gl' }).getTime(),
+        glEvening.getTime(),
+      );
+
+      for (const sample of [new Date(2026, 5, 15, 8, 30), new Date(2026, 5, 15, 22, 30)]) {
+        const zhFormatted = formatDate(sample, 'yyyy-MM-dd hh:mm bbbb', { locale: 'zh-CN' });
+        assert.equal(
+          parseDate(zhFormatted, 'yyyy-MM-dd hh:mm bbbb', { locale: 'zh-CN' }).getTime(),
+          sample.getTime(),
+        );
+      }
     });
   });
 

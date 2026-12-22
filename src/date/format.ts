@@ -52,7 +52,9 @@ export const FULL_DAYS: readonly DayName[] = [
 const SHORT_DAYS: readonly string[] = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const FORMAT_TOKEN_REGEX =
-  /\[([^\]]+)\]|YYYY|yyyy|YY|MMMM|MMM|MM|dddd|ddd|DD|dd|EEEE|EEE|HH|hh|mm|ss|SSS|bbbb|b|WW|W|XXX|xxx|A|a/g;
+  /\[([^\]]+)\]|YYYY|yyyy|YY|MMMM|MMM|MM|LLLL|LLL|dddd|ddd|DD|dd|EEEE|EEE|HH|hh|mm|ss|SSS|bbbb|b|WW|W|XXX|xxx|GGGGG|GGGG|GGG|GG|G|A|a/g;
+
+const UNESCAPED_ERA_CHECK_REGEX = /\[[^\]]+\]|(G{1,5})/g;
 
 export interface FormatDateParts {
   readonly year: number;
@@ -75,7 +77,22 @@ export function pad3(value: number): string {
 }
 
 export function pad4(value: number): string {
+  if (value < 0) {
+    return `-${String(Math.abs(value)).padStart(4, '0')}`;
+  }
   return String(value).padStart(4, '0');
+}
+
+function hasUnescapedEraToken(format: string): boolean {
+  UNESCAPED_ERA_CHECK_REGEX.lastIndex = 0;
+  let match = UNESCAPED_ERA_CHECK_REGEX.exec(format);
+  while (match !== null) {
+    if (match[1] !== undefined) {
+      return true;
+    }
+    match = UNESCAPED_ERA_CHECK_REGEX.exec(format);
+  }
+  return false;
 }
 
 export function assertFormatString(format: string): void {
@@ -93,8 +110,11 @@ export function applyFormatTokens(parts: FormatDateParts, format: string, locale
   const offsetStr = formatOffsetMinutes(offsetMin);
   const offsetXxx = offsetMin === 0 ? 'Z' : offsetStr;
 
-  const year4 = pad4(parts.year);
-  const year2 = pad2(parts.year % 100);
+  const isBc = parts.year <= 0;
+  const useEraYear = hasUnescapedEraToken(format) && isBc;
+  const displayYear = useEraYear ? 1 - parts.year : parts.year;
+  const year4 = pad4(displayYear);
+  const year2 = pad2(Math.abs(displayYear) % 100);
   const month2 = pad2(parts.month);
   const day2 = pad2(parts.day);
 
@@ -131,12 +151,20 @@ export function applyFormatTokens(parts: FormatDateParts, format: string, locale
     return slot[parts.hours] ?? '';
   };
 
+  const getEra = (style: 'narrow' | 'short' | 'long'): string => {
+    const eraDict = dict ?? getLocaleDictionary('en-US');
+    const table = eraDict.eras[style];
+    return isBc ? table.bc : table.ad;
+  };
+
   const tokens: Record<string, string> = {
     YYYY: year4,
     yyyy: year4,
     YY: year2,
     MMMM: wideMonth,
     MMM: shortMonth,
+    LLLL: wideMonth,
+    LLL: shortMonth,
     MM: month2,
     DD: day2,
     dd: day2,
@@ -166,6 +194,15 @@ export function applyFormatTokens(parts: FormatDateParts, format: string, locale
     }
     if (match === 'bbbb') {
       return getDayPeriod('long');
+    }
+    if (match === 'GGGGG') {
+      return getEra('narrow');
+    }
+    if (match === 'GGGG') {
+      return getEra('long');
+    }
+    if (match === 'G' || match === 'GG' || match === 'GGG') {
+      return getEra('short');
     }
     return tokens[match] ?? match;
   });
